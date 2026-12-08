@@ -19,9 +19,12 @@ log = logging.getLogger(__name__)
 
 QUICK = ((N_("Letzte 24 Stunden"), 86400), (N_("Letzte 7 Tage"), 7 * 86400), (N_("Gesamter Zeitraum"), None))
 FORMATS = (("pdf", N_("PDF-Bericht")), ("txt", N_("Textbericht")), ("csv", N_("CSV-Daten")))
+DEPTH_HINTS = {
+    "compact": N_("Eine Querformat-Seite mit der Gesamtübersicht; Tabellen ohne Kennzahlen je Block."),
+    "standard": N_("Gesamtübersicht und, ab 6 Stunden, Detail-Zeitfenster im Querformat; alle Tabellen."),
+    "detailed": N_("Feinere Zeitfenster, ein Diagramm je größerem Störungsblock und Kennzahlen für jeden Block."),
+}
 HINTS = {
-    "pdf": N_("Layoutetes Dokument mit Vertrags- und Systemübersicht, Kennzahlen, Ping-Verlauf, Störungsblöcken"
-              " und Speedtests."),
     "txt": N_("Ausführlicher Störungsbericht als Text, zum Speichern oder zum Einfügen in eine Support-Anfrage."),
     "csv": N_("Tabelle für Excel und andere Programme."),
 }
@@ -56,6 +59,7 @@ class ExportDialog(QDialog):
         super().__init__(parent)
         self.db = db
         self.format = "pdf"
+        self.depth = "standard"
         self.saved_path = None
         self._job = None
         self.setWindowTitle(tr("Bericht & Daten exportieren"))
@@ -152,6 +156,15 @@ class ExportDialog(QDialog):
         options.setFixedHeight(theme.CONTROL_HEIGHT)
         line = QHBoxLayout(options)
         line.setContentsMargins(0, 0, 0, 0)
+        self.depth_row = QWidget()
+        depth_line = QHBoxLayout(self.depth_row)
+        depth_line.setContentsMargins(0, 0, 0, 0)
+        depth_line.setSpacing(12)
+        depth_line.addWidget(QLabel(tr("Diagramme"), objectName="muted"))
+        depths, self.depth_buttons = _segments(
+            [(key, tr(label)) for key, label in pdf_report.DEPTHS], self.depth, self.choose_depth)
+        depth_line.addLayout(depths, 1)
+        line.addWidget(self.depth_row, 1)
         line.addWidget(self.table_box, 1)
         line.addWidget(self.copy_button)
         line.addStretch()
@@ -203,10 +216,17 @@ class ExportDialog(QDialog):
         self.format = key
         for button in self.format_buttons.buttons():
             button.setChecked(button.property("key") == key)
-        self.hint.setText(tr(HINTS[key]))
+        self.hint.setText(tr(DEPTH_HINTS[self.depth] if key == "pdf" else HINTS[key]))
+        self.depth_row.setVisible(key == "pdf")
         self.table_box.setVisible(key == "csv")
         self.copy_button.setVisible(key == "txt")
         self._show_status("")
+
+    def choose_depth(self, key: str):
+        self.depth = key
+        for button in self.depth_buttons.buttons():
+            button.setChecked(button.property("key") == key)
+        self.choose_format("pdf")
 
     def period(self) -> tuple[float, float]:
         """Die Felder zeigen Minuten; die Endminute zählt vollständig mit."""
@@ -257,7 +277,8 @@ class ExportDialog(QDialog):
         since, until = self.period()
         mode, kind = self.mode(), self.format
         if kind == "pdf":
-            self._run(lambda: pdf_report.collect(self.db, since, until, mode),
+            depth = self.depth
+            self._run(lambda: pdf_report.collect(self.db, since, until, mode, depth=depth),
                       lambda data: pdf_report.render(data, path), path)
         elif kind == "txt":
             def write():

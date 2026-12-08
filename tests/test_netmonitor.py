@@ -4,6 +4,7 @@ import ast
 import copy
 import os
 import queue
+import random
 import sys
 import tempfile
 import time
@@ -108,6 +109,15 @@ class DetectorTest(unittest.TestCase):
         events = self.run_cycles(["partial", "partial", None, "partial", None, None])
         self.assertEqual(events, [("open", "partial", 1000), ("close", 1012, "")])
 
+    def test_dns_trouble_never_confirms_a_line_outage(self):
+        self.assertEqual(self.run_cycles(["wan", "dns", None, None]), [])
+        self.assertEqual(self.run_cycles(["dns", "wan", None, None]), [])
+
+    def test_line_outage_ends_although_dns_still_fails(self):
+        events = self.run_cycles(["wan", "wan", "dns", "dns", None])
+        self.assertEqual(events, [("open", "wan", 1000), ("close", 1006, ""), ("open", "dns", 1006),
+                                  ("close", 1012, "")])
+
     def test_standby_gap_is_not_counted(self):
         detector = IncidentDetector(confirm=2, gap_seconds=20)
         detector.update(1000, "wan")
@@ -131,6 +141,59 @@ class LossTrackerTest(unittest.TestCase):
 
     def test_single_blip_is_no_loss_phase(self):
         self.assertEqual(self.run_cycles([OK, DEAD, OK, OK]), [])
+
+
+class OutageTimingTest(unittest.TestCase):
+    """6 s Ausfall, sofortige Rückkehr, erneuter kurzer Ausfall: Zeiten und Meldungen auf die Sekunde."""
+
+    def setUp(self):
+        configure()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self.tmp.name) / "t.db")
+        self.settings = config.Settings(Path(self.tmp.name) / "settings.json")
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def run_line(self, replies, dns=None):
+        """replies: Antworten je externem Ziel und Zyklus; liefert [(Zyklusbeginn, Art, Titel, Text)]."""
+        monitor = Monitor(self.db, self.settings)
+        clock, messages = {"now": 1000.0, "index": 0}, []
+        monitor._dns.check = lambda *_: True if dns is None else dns[clock["index"]]
+
+        def fake_ping(ip):
+            received = 3 if ip == config.ROUTER_IP else replies[clock["index"]]
+            return Probe(3, received, 10.0 if received else None)
+
+        with mock.patch("netmonitor.monitor.ping_series", fake_ping), \
+                mock.patch("netmonitor.monitor.time.time", lambda: clock["now"]):
+            for index in range(len(replies)):
+                clock["index"] = index
+                monitor.cycle()
+                while not monitor.notifications.empty():
+                    messages.append((clock["now"], *monitor.notifications.get()))
+                clock["now"] += 3
+        return messages
+
+    def outages(self):
+        return [(i["start_ts"], i["end_ts"]) for i in reversed(self.db.incidents()) if i["category"] == "wan"]
+
+    def test_two_short_outages(self):
+        messages = self.run_line([3, 0, 0, 3, 3, 0, 0, 3, 3, 3])
+        self.assertEqual(self.outages(), [(1003, 1009), (1015, 1021)])
+        self.assertEqual([m[:2] for m in messages], [(1006, "down"), (1012, "ok"), (1018, "down"), (1024, "ok")])
+        clock = lambda ts: time.strftime("%H:%M:%S", time.localtime(ts))
+        for (_, _, _, down), (_, _, title, ok), start in zip(messages[::2], messages[1::2], (1003, 1015)):
+            self.assertIn(f"seit {clock(start)} Uhr", down)
+            self.assertEqual(title, "Verbindung wiederhergestellt")
+            self.assertEqual(ok, f"Ausfalldauer: 6 s ({clock(start)} bis {clock(start + 6)} Uhr)")
+
+    def test_one_dead_cycle_followed_by_dns_trouble_is_no_outage(self):
+        """So entstanden Fehlalarme: ein toter Zyklus, danach Antworten bei noch klemmendem DNS."""
+        messages = self.run_line([3, 0, 2, 3, 3], dns=[True, False, False, True, True])
+        self.assertEqual((self.outages(), messages), ([], []))
+        self.assertEqual(self.db.downtime_since(0, 2000)[0], 0)
 
 
 class StorageTest(unittest.TestCase):
@@ -302,17 +365,280 @@ class GroupingTest(unittest.TestCase):
         self.assertEqual(block["outage_s"], 30)
 
 
+class RandomLineTest(unittest.TestCase):
+    """Zufällige Leitungsverläufe durch den echten Monitor, gegen eine unabhängige Zählung geprüft."""
+
+    # Zustand -> (Antworten Router, WAN, WAN2, DNS in Ordnung)
+    STATES = {"ok": (3, 3, 3, True), "wan_dead": (3, 0, 0, False), "all_dead": (0, 0, 0, False),
+              "one_dead": (3, 0, 3, True), "lossy": (3, 2, 3, True), "dns": (3, 3, 3, False),
+              "router_lossy": (2, 3, 3, True), "dead_dns_ok": (3, 0, 0, True)}
+
+    def setUp(self):
+        configure()
+
+    def timeline(self, seed, length=300):
+        """[(Zeit, Zustand, Speedtest läuft)] mit Läufen von 1 bis 5 Zyklen und Standby-Lücken."""
+        rng = random.Random(seed)
+        cycles, now = [], 1000.0
+        while len(cycles) < length:
+            state = rng.choice(["ok", "ok", "ok", *self.STATES])
+            loaded = rng.random() < 0.08
+            if rng.random() < 0.03:
+                now += 600
+            for _ in range(rng.randint(1, 5)):
+                cycles.append((now, state, loaded))
+                now += 3
+        return cycles
+
+    def expected(self, cycles):
+        """-> (Leitungsausfälle [(Beginn, Ende)], Zyklen {Zeit: effektiv unter Speedtest})."""
+        outages, loaded_at, run, previous = [], {}, [], None
+
+        def finish(end):
+            if len(run) >= 2:
+                outages.append((run[0], end))
+            run.clear()
+
+        for ts, state, loaded in cycles:
+            if previous is not None and ts - previous > 20:
+                finish(previous + 3)
+            _, wan, wan2, _ = self.STATES[state]
+            dead = not wan and not wan2
+            if loaded and dead and len(run) >= 2:
+                loaded = False  # ein bestätigter Ausfall läuft während eines Speedtests weiter
+            loaded_at[ts] = loaded
+            if dead and not loaded:
+                run.append(ts)
+            else:
+                finish(ts)
+            previous = ts
+        finish(None)
+        return outages, loaded_at
+
+    def replay(self, cycles, db, settings):
+        monitor = Monitor(db, settings)
+        monitor._speedtest_ended = -1e9
+        current, messages = {}, []
+
+        def ping(ip):
+            router, wan, wan2, _ = self.STATES[current["state"]]
+            received = router if ip == config.ROUTER_IP else wan if ip == config.WAN_IP else wan2
+            return Probe(3, received, 10.0 if received else None, rtts=(10,) * received)
+
+        monitor._dns.check = lambda *_: self.STATES[current["state"]][3]
+        with mock.patch("netmonitor.monitor.ping_series", ping), \
+                mock.patch("netmonitor.monitor.time.time", lambda: current["ts"]):
+            for ts, state, loaded in cycles:
+                current.update(ts=ts, state=state)
+                (monitor.speedtest_running.set if loaded else monitor.speedtest_running.clear)()
+                monitor._speedtest_ended = -1e9
+                monitor.cycle()
+                while not monitor.notifications.empty():
+                    messages.append((ts, monitor.notifications.get()[0]))
+        return messages
+
+    def test_counting_matches_an_independent_oracle(self):
+        for seed in range(12):
+            with self.subTest(seed=seed), tempfile.TemporaryDirectory() as folder:
+                db = Database(Path(folder) / "z.db")
+                try:
+                    self.check(seed, db, config.Settings(Path(folder) / "settings.json"))
+                finally:
+                    db.close()
+
+    def check(self, seed, db, settings):
+        cycles = self.timeline(seed)
+        messages = self.replay(cycles, db, settings)
+        outages, loaded_at = self.expected(cycles)
+        incidents = list(reversed(db.incidents()))
+        end_of_run = cycles[-1][0] + 3
+
+        # Leitungsausfälle: auf die Sekunde (ein Ursachenwechsel local/wan ist derselbe Ausfall)
+        found = []
+        for i in incidents:
+            if i["category"] in ("local", "wan"):
+                if found and found[-1][1] == i["start_ts"]:
+                    found[-1] = (found[-1][0], i["end_ts"])
+                else:
+                    found.append((i["start_ts"], i["end_ts"]))
+        self.assertEqual(found, outages)
+
+        # Keine Zeit wird zweimal als Ausfall gezählt
+        hard = [(i["start_ts"], i["end_ts"] or end_of_run) for i in incidents
+                if i["category"] in ("local", "wan", "dns")]
+        for (_, end), (start, _) in zip(hard, hard[1:]):
+            self.assertLessEqual(end, start)
+
+        # Verlustintervalle: genau die Zyklen mit externem Verlust bei fehlerfreiem Router,
+        # die nicht schon in einem Leitungsausfall oder einer Teilstörung stecken
+        covered = [(i["start_ts"], i["end_ts"] or end_of_run) for i in incidents
+                   if i["category"] in ("local", "wan", "partial")]
+        wanted = set()
+        for ts, state, _ in cycles:
+            router, wan, wan2, _ = self.STATES[state]
+            if not loaded_at[ts] and router == 3 and (wan < 3 or wan2 < 3) \
+                    and not any(a <= ts < b for a, b in covered):
+                wanted.add(ts)
+        micro = [(i["start_ts"], i["end_ts"]) for i in incidents if i["category"] == "micro"]
+        self.assertEqual({ts for ts, _, _ in cycles if any(a <= ts < b for a, b in micro)}, wanted)
+        self.assertEqual(sum(b - a for a, b in micro), 3 * len(wanted))
+
+        # Verlustquoten in Datenbank und Kennzahlen: jedes verlorene Paket genau einmal
+        totals = db.loss_stats(0)
+        summary = stats.summarize(db.ping_rows(0, 1e12))
+        for column, target in enumerate(("router", "wan", "wan2")):
+            counted = [self.STATES[s][column] for ts, s, _ in cycles if not loaded_at[ts]]
+            expected = (sum(3 - n for n in counted), 3 * len(counted))
+            self.assertEqual(totals["direct", target], expected)
+            self.assertEqual((summary[target]["lost"], summary[target]["sent"]), expected)
+        failed = [not self.STATES[s][3] for ts, s, _ in cycles if not loaded_at[ts]]
+        self.assertEqual(db.dns_counts(0, 1e12), (sum(failed), len(failed)))
+
+        # Meldungen: jede Ausfallmeldung beim zweiten toten Zyklus, abwechselnd mit der Entwarnung
+        for ts, kind in messages:
+            if kind == "down":
+                self.assertIn(ts - 3, [start for start, _ in outages])
+        for (_, first), (_, second) in zip(messages, messages[1:]):
+            if first == "ok":
+                self.assertEqual(second, "down")
+
+        # Tageswert und Blöcke zählen dieselben Sekunden wie die Vorfälle
+        seconds = sum(b - a for a, b in hard)
+        self.assertAlmostEqual(db.downtime_since(0, end_of_run)[0], seconds)
+        self.assertAlmostEqual(sum(b["outage_s"] for b in group_incidents(incidents, end_of_run)), seconds)
+
+
+class PingTimeoutTest(unittest.TestCase):
+    def test_api_gets_enough_time_for_the_windows_timer_grid(self):
+        for wanted in (500, 800, 1000, 1500):
+            self.assertGreaterEqual(net.api_timeout(wanted) - 500, wanted)
+
+    def test_a_dead_target_is_really_waited_for(self):
+        """192.0.2.1 (Dokumentationsnetz) antwortet nie."""
+        for _ in range(4):
+            started = time.perf_counter()
+            self.assertIsNone(net.ping("192.0.2.1", 800))
+            if time.perf_counter() - started < 0.005:
+                self.skipTest("keine Route ins Netz")
+            self.assertGreaterEqual(time.perf_counter() - started, 0.8)
+
+    def test_pings_of_one_cycle_do_not_add_up(self):
+        from netmonitor.monitor import ping_series
+
+        def slow(ip, timeout_ms):
+            time.sleep(1.0)
+
+        with mock.patch.object(net, "ping", slow):
+            started = time.perf_counter()
+            probe = ping_series("192.0.2.1")
+        self.assertEqual((probe.sent, probe.received), (3, 0))
+        self.assertLess(time.perf_counter() - started, 2.2)
+
+    def test_reports_warn_about_measurements_of_the_old_method(self):
+        configure()
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "m.db")
+            try:
+                db.add_samples(1_800_000_000.0, {"router": OK}, False, "direct")
+                period = dict(since=1_799_999_000.0, until=1_800_001_000.0, now=1_800_001_000.0)
+                self.assertNotIn("ACHTUNG", report.support_report(db, **period))
+                db._write("UPDATE samples SET method = NULL")
+                self.assertIn("ACHTUNG", report.support_report(db, **period))
+            finally:
+                db.close()
+
+
+class AuditRegressionTest(unittest.TestCase):
+    def setUp(self):
+        configure()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self.tmp.name) / "a.db")
+        self.monitor = Monitor(self.db, config.Settings(Path(self.tmp.name) / "settings.json"))
+        self.monitor._dns.check = lambda *_: self.dns
+        self.dns, self.wan, self.now = True, 3, 1000.0
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def cycle(self, wan=3, dns=True, at=None, loaded=False):
+        self.wan, self.dns = wan, dns
+        self.now = self.now if at is None else at
+        (self.monitor.speedtest_running.set if loaded else self.monitor.speedtest_running.clear)()
+        self.monitor._speedtest_ended = -1e9
+
+        def ping(ip):
+            received = 3 if ip == config.ROUTER_IP else self.wan
+            return Probe(3, received, 10.0 if received else None)
+
+        with mock.patch("netmonitor.monitor.ping_series", ping), \
+                mock.patch("netmonitor.monitor.time.time", lambda: self.now):
+            self.monitor.cycle()
+        self.now += 3
+
+    def found(self, category):
+        return [(i["start_ts"], i["end_ts"]) for i in reversed(self.db.incidents()) if i["category"] == category]
+
+    def test_standby_is_not_counted_even_if_a_speedtest_starts_on_wake(self):
+        self.cycle(wan=0)
+        self.cycle(wan=0)
+        self.cycle(at=5000.0, loaded=True)
+        self.assertEqual(self.found("wan"), [(1000, 1006)])
+
+    def test_manual_speedtest_does_not_cut_a_running_outage(self):
+        self.cycle(wan=0)
+        self.cycle(wan=0)
+        self.cycle(wan=0, loaded=True)
+        self.cycle(wan=0, loaded=True)
+        self.cycle()
+        self.assertEqual(self.found("wan"), [(1000, 1012)])
+
+    def test_dns_outage_keeps_the_packet_loss_records(self):
+        for wan in (3, 3, 2, 3, 2):
+            self.cycle(wan=wan, dns=False)
+        self.assertEqual(self.found("micro"), [(1006, 1009), (1012, 1015)])
+
+    def test_loss_after_a_partial_disruption_is_not_dropped(self):
+        monitor_ping = {config.WAN_IP: [0, 0, 2, 2], config.WAN2_IP: [3, 3, 3, 3]}
+        for index in range(4):
+            with mock.patch("netmonitor.monitor.ping_series", lambda ip: Probe(
+                    3, monitor_ping.get(ip, [3] * 4)[index], 10.0)), \
+                    mock.patch("netmonitor.monitor.time.time", lambda: 1000.0 + 3 * index):
+                self.monitor.cycle()
+        self.assertEqual(self.found("partial"), [(1000, 1006)])
+        self.assertEqual(self.found("micro"), [(1006, 1012)])
+
+    def test_incident_ending_at_the_period_start_is_not_counted(self):
+        self.db.close_incident(self.db.open_incident("wan", 100.0, "direct"), 106.0)
+        self.assertEqual(report.period_incidents(self.db, 106.0, 200.0, None, 1000.0), [])
+
+    def test_missing_contract_values_produce_no_criteria(self):
+        terms = {"down": {"max": 1000, "normal": 0, "min": 0}, "up": {"max": 0, "normal": 0, "min": 0}}
+        tests = [{"ts": 1000.0, "down_mbps": 950.0, "up_mbps": 40.0}]
+        self.assertEqual(len(report.criteria_lines(tests, "down", terms)), 1)
+        self.assertEqual(report.criteria_lines(tests, "up", terms), [])
+
+
 class NotifierTest(unittest.TestCase):
-    def test_one_pair_of_messages_for_flapping_line(self):
+    def feed(self, pattern):
+        """pattern: je Zyklus "X" bestätigter Ausfall, "." Antwort, "-" tot aber unbestätigt."""
         notifier, messages = OutageNotifier(), []
-        pattern = ["wan", "wan", None, None] * 3 + [None] * 25
-        for index, outage in enumerate(pattern):
-            message = notifier.update(1000 + index * 3, outage)
+        for index, state in enumerate(pattern):
+            message = notifier.update(1000 + index * 3, "wan" if state == "X" else None, state == ".")
             if message:
-                messages.append(message)
-        self.assertEqual([m[:2] for m in messages],
-                         [("down", "Totalausfall"), ("ok", "Verbindung wieder stabil")])
-        self.assertIn("3 Totalausfälle, zusammen 18 s", messages[1][2])
+                messages.append((index, *message))
+        return messages
+
+    def test_all_clear_after_two_answered_cycles(self):
+        messages = self.feed("XX......")
+        self.assertEqual([m[:3] for m in messages],
+                         [(0, "down", "Totalausfall"), (3, "ok", "Verbindung wiederhergestellt")])
+        self.assertIn("Ausfalldauer: 6 s", messages[1][3])
+
+    def test_a_single_answer_between_outages_is_not_yet_the_all_clear(self):
+        messages = self.feed("XX.XX.-..")
+        self.assertEqual([m[:2] for m in messages], [(0, "down"), (8, "ok")])
+        self.assertIn("Ausfalldauer: 12 s in 2 Ausfällen", messages[1][3])
 
 
 class ScheduleTest(unittest.TestCase):

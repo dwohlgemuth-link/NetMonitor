@@ -23,6 +23,15 @@ Bildschirmfotos, die [scripts/make_previews.py](scripts/make_previews.py) aus er
 
 ![Übersicht: Ping je Ziel, gestörte Zeit heute, Ping-Verlauf und zusammengefasste Störungen](docs/images/dashboard.de.png)
 
+<img src="docs/images/export.de.png" width="420" alt="Export-Dialog: Zeitraum, Verbindungsmodus, PDF, Text oder CSV und die Detailtiefe der Diagramme">
+
+PDF-Bericht: erste Seite und eine der Diagrammseiten im Querformat.
+
+<p>
+<img src="docs/images/report.de.png" width="270" alt="Erste Seite des PDF-Berichts: Vertrags- und Systemübersicht und Kennzahlen je Ziel">
+<img src="docs/images/report-chart.de.png" width="540" alt="Querformat-Seite des PDF-Berichts: Ping- und Paketverlust-Verlauf mit Speedtests">
+</p>
+
 <img src="docs/images/settings.de.png" width="620" alt="Einstellungen: Netzwerk und Ziele, Anbieter und Tarif, Verbindungsmodi, App, Datenschutz und Updates">
 
 ## Funktionen
@@ -37,7 +46,7 @@ Bildschirmfotos, die [scripts/make_previews.py](scripts/make_previews.py) aus er
 | Ausfall oder Paketverlust | Teilweiser Verlust zählt nie als Ausfall |
 | Eigene Last zählt nicht | Messzyklen während eigener Speedtests werden markiert und nicht bewertet |
 | Standby | Pausen des PCs gelten nicht als Störung |
-| Infobereich | Schließen des Fensters beendet nichts; Hinweis bei Totalausfall und wenn die Leitung wieder da ist; Tray-, Fenster- und Taskleisten-Symbol zeigen den Live-Status |
+| Infobereich | Schließen des Fensters beendet nichts; Hinweis bei Totalausfall, Entwarnung mit Ausfalldauer wenige Sekunden nach der Rückkehr; Tray-, Fenster- und Taskleisten-Symbol zeigen den Live-Status |
 
 ### Auswertung und Nachweise
 
@@ -49,9 +58,9 @@ Bildschirmfotos, die [scripts/make_previews.py](scripts/make_previews.py) aus er
 | Speedtest-Marken | Jeder eigene Speedtest steht samt Zeit unter Last im Graphen; beim Überfahren mit der Maus Download, Upload und Ping unter Last |
 | Speedtests | Offizielle Ookla Speedtest CLI, auf Knopfdruck, in festem oder zufälligem Abstand |
 | Vertragsbewertung | Vergleich mit maximaler, normaler und minimaler Rate deines Tarifs |
-| Kennzahlen | Verlust, Median, P95, P99 und Jitter je Ziel |
+| Kennzahlen | Verlust, Median, P95, P99 und Jitter je Ziel, DNS-Fehlerrate |
 | Export | Zeitraum und Verbindungsmodus frei wählbar, oder *Letzte 24 Stunden*, *Letzte 7 Tage*, *Gesamter Zeitraum* |
-| PDF-Bericht | Vertrags- und Systemübersicht, Median, P95, P99, Jitter und Verlust, Ping-Verlauf, Störungsblöcke und Speedtests |
+| PDF-Bericht | Vertrags- und Systemübersicht, alle Kennzahlen samt DNS-Fehlerrate, Ping- und Verlust-Verlauf auf A4-Querformat-Seiten (*Kompakt*, *Standard* oder *Detailliert* mit Zeitfenstern und Block-Diagrammen), jeder Störungsblock, Speedtests mit Ping im Leerlauf und unter Last samt Vertragskriterien |
 | Textbericht | Verfahren, Messumgebung und jede Störung, als Datei oder in die Zwischenablage |
 | CSV-Export | Störungen, Ereignisse oder Speedtests; Trennzeichen passend zur Sprache |
 
@@ -110,8 +119,15 @@ Tipp: Aussagekräftig für den Anschluss sind Messungen per LAN-Kabel direkt am 
 | Nur eines der beiden Ziele ohne Antwort | WAN-Degradierung | nein |
 | Ping über dem Schwellenwert (Vorgabe 100 ms) | Erhöhte Latenz (lokal oder WAN) | nein |
 
-Ein Ausfall beginnt nach 2 aufeinanderfolgenden Ausfall-Zyklen (ca. 6 s) und endet mit der ersten Antwort.
-Anhaltender Verlust beginnt ab 8 % in der letzten Minute. Vorfälle mit höchstens 60 s Abstand bilden einen Block.
+Ein Ping gilt als verloren, wenn nach 800 ms keine Antwort da ist. Ein Ausfall beginnt nach 2 aufeinanderfolgenden
+Ausfall-Zyklen (ca. 6 s) und endet mit der ersten Antwort; eine fehlschlagende DNS-Prüfung allein bestätigt nie einen
+Leitungsausfall. Die Entwarnung folgt nach 2 Zyklen mit Antworten. Anhaltender Verlust beginnt ab 8 % in der letzten
+Minute. Vorfälle mit höchstens 60 s Abstand bilden einen Block.
+
+**Messwerte aus älteren Builds:** Windows bricht einen Ping vorzeitig ab, wenn man ihm nicht mehr Zeit gibt als nötig.
+Builds vor dem aktuellen v1.1.0 haben das nicht berücksichtigt und deshalb Antworten als verloren gezählt, die nur
+langsamer waren. Von ihnen aufgezeichneter Paketverlust und Ausfälle sind zu hoch; Berichte kennzeichnen solche
+Zeiträume mit einer Warnung.
 
 ## Bundesnetzagentur, TKG und RFC
 

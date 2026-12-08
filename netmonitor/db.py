@@ -9,11 +9,15 @@ from . import config
 from .detector import CATEGORIES, cause
 from .i18n import N_
 
+# 2: Ping-Zeitlimit wird eingehalten; ältere Messungen (ohne Wert) zählen zu viel Verlust.
+METHOD = 2
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS samples (
     ts REAL NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL,
     latency_ms REAL, loss_pct REAL NOT NULL, dns_ms REAL,
-    during_speedtest INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL, rtts TEXT, interval REAL
+    during_speedtest INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL, rtts TEXT, interval REAL,
+    method INTEGER
 );
 CREATE INDEX IF NOT EXISTS samples_ts ON samples(ts);
 
@@ -59,7 +63,7 @@ class Database:
             for table, added in (
                     ("speedtests", (("medium", "TEXT"), ("link_speed", "TEXT"),
                                     ("ip_version", "TEXT"), ("vpn", "INTEGER"))),
-                    ("samples", (("rtts", "TEXT"), ("interval", "REAL"))),
+                    ("samples", (("rtts", "TEXT"), ("interval", "REAL"), ("method", "INTEGER"))),
                     ("environment", (("driver", "TEXT"), ("local_ipv4", "TEXT"), ("gateway", "TEXT")))):
                 columns = {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}
                 for name, kind in added:
@@ -92,13 +96,13 @@ class Database:
     def add_samples(self, ts, probes: dict, during_speedtest: bool, mode: str):
         rows = [
             (ts, target, p.status, p.latency_ms, p.loss_pct, p.dns_ms, int(during_speedtest), mode,
-             ",".join(f"{v:g}" for v in p.rtts), config.CYCLE_SECONDS)
+             ",".join(f"{v:g}" for v in p.rtts), config.CYCLE_SECONDS, METHOD)
             for target, p in probes.items()
         ]
         with self._lock, self._conn:
             self._conn.executemany(
                 "INSERT INTO samples (ts, target, status, latency_ms, loss_pct, dns_ms, during_speedtest,"
-                " mode, rtts, interval) VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+                " mode, rtts, interval, method) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
 
     def series(self, since: float, bucket_s: float, until: float = 1e12, mode: str | None = None):
         """Verdichtete Zeitreihen: {ziel: [(zeit, max_latenz | None, verlust_%)]}."""
@@ -132,6 +136,12 @@ class Database:
             sent = r["n"] * (1 if r["target"] == "dns" else config.PINGS_PER_CYCLE)
             result[r["mode"], r["target"]] = (round(r["loss"] / 100 * sent / r["n"]), sent)
         return result
+
+    def early_timeouts_until(self, since: float, until: float = 1e12, mode: str | None = None) -> float | None:
+        """Letzte Messung im Zeitraum, die noch mit dem zu kurzen Ping-Zeitlimit entstand."""
+        return self._read(
+            "SELECT MAX(ts) AS last FROM samples WHERE ts >= ? AND ts <= ? AND target = 'router'"
+            " AND (? IS NULL OR mode = ?) AND method IS NULL", (since, until, mode, mode))[0]["last"]
 
     def purge_samples(self):
         self._write("DELETE FROM samples WHERE ts < ?", (time.time() - config.RAW_DAYS * 86400,))
@@ -172,6 +182,14 @@ class Database:
             )
         finally:
             connection.close()
+
+    def dns_counts(self, start: float, end: float, mode: str | None = None) -> tuple[int, int]:
+        """(fehlgeschlagene, alle) DNS-Prüfungen im Fenster, ohne Zeiten mit eigenem Speedtest."""
+        row = self._read(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(loss_pct), 0) AS loss FROM samples"
+            " WHERE ts >= ? AND ts < ? AND target = 'dns' AND during_speedtest = 0 AND (? IS NULL OR mode = ?)",
+            (start - 0.5, end - 0.5, mode, mode))[0]
+        return round(row["loss"] / 100), row["n"]
 
     def first_timestamp(self) -> float | None:
         """Ältester Eintrag überhaupt: Rohwerte werden früher gelöscht als Vorfälle und Speedtests."""

@@ -80,46 +80,67 @@ class EventJournal:
 
 
 class OutageNotifier:
-    """Höchstens zwei Meldungen je Störung, auch wenn die Leitung flattert.
+    """Eine Meldung beim bestätigten Totalausfall, eine Entwarnung, sobald die Leitung wieder da ist.
 
-    "Verloren" kommt sofort, "wieder stabil" erst nach 60 s ohne neuen Abbruch.
+    Entwarnt wird nach STABLE_CYCLES Messzyklen in Folge mit Antwort eines externen Ziels,
+    also wenige Sekunden nach der Rückkehr. Fällt die Leitung vorher wieder aus, bleibt es
+    bei der einen Ausfallmeldung, und die Entwarnung nennt alle Ausfälle zusammen.
     """
 
-    STABLE_S = 60
+    STABLE_CYCLES = 2
 
     def __init__(self):
         self.reset()
 
     def reset(self):
-        self._active = False
-        self._down_since = None
-        self._last_up = 0.0
+        self._active = False      # Ausfall gemeldet, Entwarnung steht aus
+        self._down_since = None   # Beginn des laufenden Ausfalls
+        self._first = 0.0         # Beginn des ersten Ausfalls dieser Meldung
+        self._up_since = None     # erste Antwort seit dem Ausfall
+        self._answered = 0        # Zyklen mit Antwort in Folge
         self._count = 0
         self._total = 0.0
 
-    def update(self, ts: float, outage: str | None):
-        """outage: bestätigter Totalausfall ("local"/"wan") oder None. -> (art, titel, text) | None"""
+    def update(self, ts: float, outage: str | None, reachable: bool = True, started: float | None = None):
+        """-> (art, titel, text) | None
+
+        outage: bestätigter Totalausfall ("local"/"wan") oder None; started: dessen Beginn.
+        reachable: hat in diesem Zyklus mindestens ein externes Ziel geantwortet?
+        """
         if outage:
+            self._up_since, self._answered = None, 0
             if self._down_since is None:
-                self._down_since = ts
+                self._down_since = ts if started is None else started
                 self._count += 1
-            if not self._active:
-                self._active = True
-                text = (N_("Keine Verbindung zum Router seit {time} Uhr") if outage == "local"
-                        else N_("Keine Verbindung ins Internet seit {time} Uhr"))
-                return ("down", tr("Totalausfall"),
-                        tr(text).format(time=f"{datetime.fromtimestamp(ts):%H:%M:%S}"))
+            if self._active:
+                return None
+            self._active, self._first = True, self._down_since
+            text = (N_("Keine Verbindung zum Router seit {time} Uhr") if outage == "local"
+                    else N_("Keine Verbindung ins Internet seit {time} Uhr"))
+            return "down", tr("Totalausfall"), tr(text).format(time=_clock(self._first))
+        if not self._active:
             return None
-        if self._down_since is not None:
+        if self._down_since is not None:  # der Ausfall endet mit diesem Zyklus
             self._total += ts - self._down_since
             self._down_since = None
-            self._last_up = ts
-        if self._active and ts - self._last_up >= self.STABLE_S:
-            times = tr("Totalausfall") if self._count == 1 else tr("Totalausfälle")
-            message = ("ok", tr("Verbindung wieder stabil"),
-                       tr("Wieder da seit {time} Uhr · {count} {times}, zusammen {total}").format(
-                           time=f"{datetime.fromtimestamp(self._last_up):%H:%M:%S}", count=self._count,
-                           times=times, total=fmt_duration(self._total)))
-            self.reset()
-            return message
-        return None
+        if not reachable:
+            self._up_since, self._answered = None, 0
+            return None
+        if self._up_since is None:
+            self._up_since = ts
+        self._answered += 1
+        if self._answered < self.STABLE_CYCLES:
+            return None
+        if self._count == 1:
+            text = tr("Ausfalldauer: {total} ({start} bis {end} Uhr)").format(
+                total=fmt_duration(self._total), start=_clock(self._first),
+                end=_clock(self._first + self._total))
+        else:
+            text = tr("Ausfalldauer: {total} in {count} Ausfällen seit {start} Uhr").format(
+                total=fmt_duration(self._total), count=self._count, start=_clock(self._first))
+        self.reset()
+        return "ok", tr("Verbindung wiederhergestellt"), text
+
+
+def _clock(ts: float) -> str:
+    return f"{datetime.fromtimestamp(ts):%H:%M:%S}"

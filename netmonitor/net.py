@@ -44,8 +44,18 @@ _iphlpapi.IcmpSendEcho.argtypes = [
 _iphlpapi.IcmpSendEcho.restype = wintypes.DWORD
 
 
+# Windows prüft den Ablauf eines Echo-Requests nur in einem Raster von 500 ms und bricht dadurch
+# bis zu 500 ms früher ab als verlangt (bei verlangten 800 ms oft schon nach wenigen 10 ms).
+_TIMER_GRID_MS = 500
+
+
+def api_timeout(timeout_ms: int) -> int:
+    """Wartezeit für die Windows-API, mit der sicher mindestens timeout_ms gewartet wird."""
+    return (-(-timeout_ms // _TIMER_GRID_MS) + 1) * _TIMER_GRID_MS
+
+
 def ping(ip: str, timeout_ms: int) -> float | None:
-    """Ein Echo-Request. Latenz in ms oder None bei Timeout/Fehler."""
+    """Ein Echo-Request. Latenz in ms oder None, wenn nicht innerhalb von timeout_ms beantwortet."""
     handle = _iphlpapi.IcmpCreateFile()
     if handle in (None, wintypes.HANDLE(-1).value):
         return None
@@ -55,13 +65,13 @@ def ping(ip: str, timeout_ms: int) -> float | None:
         size = ctypes.sizeof(_IcmpEchoReply) + len(payload) + 64
         buffer = ctypes.create_string_buffer(size)
         count = _iphlpapi.IcmpSendEcho(
-            handle, address, payload, len(payload), None, buffer, size, timeout_ms
+            handle, address, payload, len(payload), None, buffer, size, api_timeout(timeout_ms)
         )
         if not count:
             return None
         reply = _IcmpEchoReply.from_buffer(buffer)
         # Status != 0 z. B. "Ziel nicht erreichbar" vom Router: zählt als Verlust.
-        if reply.Status != 0:
+        if reply.Status != 0 or reply.RoundTripTime > timeout_ms:
             return None
         return float(reply.RoundTripTime)
     finally:

@@ -76,6 +76,8 @@ def period_incidents(db, since: float, until: float, mode: str | None, now: floa
     """
     result = []
     for incident in reversed(db.incidents(since, until=until, mode=mode)):
+        if incident["end_ts"] is not None and incident["start_ts"] < since >= incident["end_ts"]:
+            continue
         item = dict(incident, start_ts=max(incident["start_ts"], since))
         if item["end_ts"] is None:
             if until < now - 60:
@@ -106,10 +108,12 @@ def export_blocks_csv(db, path: str, since: float = 0, until: float | None = Non
 
     def row(level, start, end, running, outage, outages, intervals, what, note, row_mode, metrics=None):
         stop = now if running else end
+        lost, sent = db.dns_counts(start, stop, row_mode if metrics else None)
         return [
             level, iso(start), iso(None if running else end), fmt_number(stop - start, 1),
             fmt_number(outage, 1), outages, intervals, what, note, config.MODES[row_mode],
             *_metric_cells(metrics or metrics_of(db, start, stop)),
+            lost, sent, fmt_number(100 * lost / sent if sent else None, 2),
         ]
 
     def rows():
@@ -142,6 +146,7 @@ def export_blocks_csv(db, path: str, since: float = 0, until: float | None = Non
         tr("davon Totalausfall (s)"), tr("Totalausfälle"), tr("Verlustintervalle"), tr("Ursache"),
         tr("Hinweis"), tr("Verbindungsmodus"),
         *(f"{target_short(t)} {tr(label)}" for t in stats.PING_TARGETS for _, label, _ in CSV_METRICS),
+        tr("DNS fehlgeschlagen"), tr("DNS Prüfungen"), tr("DNS Fehlerrate %"),
     ], rows())
 
 
@@ -238,6 +243,39 @@ def _metric_lines(metrics: dict, indent: str) -> list[str]:
     return lines
 
 
+def _dns_line(db, start: float, end: float, indent: str) -> list[str]:
+    lost, sent = db.dns_counts(start, end)
+    if not sent:
+        return []
+    return [f"{indent}{tr('DNS-Auflösung'):<19} " + tr("{lost} von {sent} Prüfungen fehlgeschlagen = {pct} %")
+            .format(lost=lost, sent=sent, pct=fmt_number(100 * lost / sent, 2))]
+
+
+def criteria_lines(rated: list, direction: str, terms: dict) -> list[str]:
+    """Kriterien der Bundesnetzagentur je Richtung; ohne hinterlegten Wert entfällt die Zeile."""
+    levels = terms[direction]
+    if not any(levels.values()):
+        return []
+    values = [t[f"{direction}_mbps"] for t in rated]
+    result = contract.criteria(rated, direction, terms)
+    lines = []
+    if levels["min"] and levels["normal"]:
+        lines.append(tr("    unter Mindestwert ({min:g}): {below_min} Messungen; unter Normalwert ({normal:g}):"
+                        " {below_normal} Messungen").format(
+            min=levels["min"], below_min=sum(v < levels["min"] for v in values),
+            normal=levels["normal"], below_normal=sum(v < levels["normal"] for v in values)))
+    if levels["max"]:
+        lines.append(tr("    90 % des Maximums ({value:g}) erreicht an {reached} von {days} Messtagen").format(
+            value=0.9 * levels["max"], reached=result["days_reaching_90_max"], days=result["days"]))
+    if levels["normal"]:
+        lines.append(tr("    Normalwert erreicht in {share:.0f} % der Messungen").format(
+            share=result["share_normal"] * 100))
+    if levels["min"]:
+        lines.append(tr("    Mindestwert unterschritten an {below} von {days} Messtagen").format(
+            below=result["days_below_min"], days=result["days"]))
+    return lines
+
+
 def _speed_lines(tests: list, terms: dict) -> list[str]:
     if not tests:
         return [tr("  Keine Speedtests im Zeitraum.")]
@@ -252,27 +290,19 @@ def _speed_lines(tests: list, terms: dict) -> list[str]:
         values = [t[f"{direction}_mbps"] for t in rated]
         lines.append(tr("  {name}: min / Mittel / max = {low:.0f} / {mean:.0f} / {high:.0f} Mbit/s").format(
             name=name, low=min(values), mean=sum(values) / len(values), high=max(values)))
-        if not contract.has_terms(terms):
-            continue
-        result = contract.criteria(rated, direction, terms)
-        levels = terms[direction]
-        lines += [
-            tr("    unter Mindestwert ({min:g}): {below_min} Messungen; unter Normalwert ({normal:g}):"
-               " {below_normal} Messungen").format(
-                min=levels["min"], below_min=sum(v < levels["min"] for v in values),
-                normal=levels["normal"], below_normal=sum(v < levels["normal"] for v in values)),
-            tr("    90 % des Maximums ({value:g}) erreicht an {reached} von {days} Messtagen").format(
-                value=0.9 * levels["max"], reached=result["days_reaching_90_max"], days=result["days"]),
-            tr("    Normalwert erreicht in {share:.0f} % der Messungen").format(
-                share=result["share_normal"] * 100),
-            tr("    Mindestwert unterschritten an {below} von {days} Messtagen").format(
-                below=result["days_below_min"], days=result["days"]),
-        ]
+        lines += criteria_lines(rated, direction, terms)
     lines += ["", tr("  Einzelmessungen (Zeit | Download / Upload Mbit/s | Ergebnis | Medium, IP-Version)")]
     for t in tests:
         values = f"{t['down_mbps']:.1f} / {t['up_mbps']:.1f}" if t["ok"] else "– / –"
         lines.append(f"    {iso(t['ts'])} | {values} | {contract.status_text(t['status'])} |"
                      f" {t['medium'] or '–'}, {t['ip_version'] or '–'}")
+        if t["ok"]:
+            lines.append("      " + tr(
+                "Idle-Ping {idle} ms, Jitter {jitter} ms, unter Last {down} / {up} ms, Paketverlust {loss} %,"
+                " Server {server}").format(
+                idle=fmt_number(t["ping_ms"], 1), jitter=fmt_number(t["jitter_ms"], 1),
+                down=fmt_number(t["down_loaded_ms"]), up=fmt_number(t["up_loaded_ms"]),
+                loss=fmt_number(t["packet_loss"], 1), server=t["server"] or "–"))
     return lines
 
 
@@ -289,6 +319,15 @@ def _connection_lines(terms: dict) -> list[str]:
         *(tr("  {name}: maximal {max:g}, normalerweise {normal:g}, minimal {min:g}").format(name=label, **terms[d])
           for d, label in (("down", "Download"), ("up", "Upload"))),
     ]
+
+
+def early_timeout_warning(db, since: float, until: float, mode: str | None) -> str | None:
+    last = db.early_timeouts_until(since, until, mode)
+    if last is None:
+        return None
+    return tr("ACHTUNG: Messungen bis {time} stammen aus einer früheren NetMonitor-Version, deren Ping-Zeitlimit"
+              " zu früh ablief. Paketverlust und Ausfälle aus dieser Zeit sind zu hoch und nicht belastbar.").format(
+        time=fmt_time(last))
 
 
 def span_text(since: float, until: float) -> str:
@@ -334,6 +373,7 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
         tr("Davon tatsächlich überwacht: {time}").format(time=fmt_duration(overview["seconds"])),
         tr("Davon eigene Speedtests (von der Störungsbewertung ausgenommen): {time}").format(
             time=fmt_duration(overview["loaded_seconds"])),
+        *filter(None, [early_timeout_warning(db, since, until, mode)]),
         "",
         tr("1. ANSCHLUSS UND VERTRAGSWERTE"),
         *_connection_lines(terms),
@@ -418,6 +458,7 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
         lines.append(f"  {b['cause']}")
         lines.append(f"    {detail} | {config.MODES[b['mode']]}")
         lines += _metric_lines(metrics_of(db, b["start_ts"], end), "    ")
+        lines += _dns_line(db, b["start_ts"], end, "    ")
         # Einzelne Totalausfälle innerhalb eines Blocks zusätzlich mit eigenen Werten
         if len(b["incidents"]) > 1:
             for i in b["incidents"]:

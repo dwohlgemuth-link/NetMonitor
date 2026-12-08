@@ -29,6 +29,7 @@ FALLBACK_ROUTER = "192.168.1.1"
 
 PINGS_PER_CYCLE = 3
 PING_TIMEOUT_MS = 800
+PING_SPACING_S = 0.2        # Versatz der Pings eines Messzyklus
 DNS_TIMEOUT_S = 2.5
 CONFIRM_CYCLES = 2          # so viele Zyklen in Folge, bis ein Vorfall beginnt/endet
 SPEEDTEST_STABLE_S = 15     # so lange störungsfrei, bevor ein automatischer Test startet

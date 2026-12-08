@@ -116,11 +116,8 @@ EN = {
     "Überwachung beendet": "Monitoring stopped",
     "Totalausfall": "Total outage",
     "Totalausfälle": "Total outages",
-    "Verbindung wieder stabil": "Connection stable again",
     "Keine Verbindung zum Router seit {time} Uhr": "No connection to the router since {time}",
     "Keine Verbindung ins Internet seit {time} Uhr": "No internet connection since {time}",
-    "Wieder da seit {time} Uhr · {count} {times}, zusammen {total}":
-        "Back since {time} · {count} {times}, {total} in total",
     # Hauptfenster
     "Warte auf Messwerte": "Waiting for data",
     "Keine Auffälligkeiten": "All good",
@@ -504,6 +501,58 @@ EN = {
 
     # Export-Dialog, PDF-Bericht und Speedtest-Marken (1.1)
     "Speedtests": "Speed tests",
+    "ACHTUNG: Messungen bis {time} stammen aus einer früheren NetMonitor-Version, deren Ping-Zeitlimit zu früh ablief. Paketverlust und Ausfälle aus dieser Zeit sind zu hoch und nicht belastbar.":
+        "WARNING: Measurements up to {time} come from an earlier NetMonitor version whose ping timeout expired too early. Packet loss and outages from that time are too high and not reliable.",
+    "bewertbare Messungen": "ratable tests",
+    "alle Messungen": "all tests",
+    "Speedtest (Down / Up Mbit/s)": "Speed test (down / up Mbit/s)",
+    "{rated} von {count} Messungen bewertbar (bewerteter Modus, LAN, ohne VPN)":
+        "{rated} of {count} tests ratable (rated mode, LAN, no VPN)",
+    "Eine Querformat-Seite mit der Gesamtübersicht; Tabellen ohne Kennzahlen je Block.":
+        "One landscape page with the full overview; tables without figures per block.",
+    "Gesamtübersicht und, ab 6 Stunden, Detail-Zeitfenster im Querformat; alle Tabellen.":
+        "Overview and, beyond 6 hours, detail windows in landscape; all tables.",
+    "Feinere Zeitfenster, ein Diagramm je größerem Störungsblock und Kennzahlen für jeden Block.":
+        "Finer time windows, a chart per major disruption block and figures for every block.",
+    "Kompakt": "Compact",
+    "Standard": "Standard",
+    "Detailliert": "Detailed",
+    "Diagramme": "Charts",
+    "DNS fehlgeschlagen": "DNS failed",
+    "DNS Prüfungen": "DNS checks",
+    "DNS Fehlerrate %": "DNS failure rate %",
+    "Idle-Ping {idle} ms, Jitter {jitter} ms, unter Last {down} / {up} ms, Paketverlust {loss} %, Server {server}":
+        "idle ping {idle} ms, jitter {jitter} ms, under load {down} / {up} ms, packet loss {loss} %, server {server}",
+    "Gesamtübersicht: ": "Overview: ",
+    "Störungsblock {number}: {cause}": "Disruption block {number}: {cause}",
+    "Messumgebung": "Measurement environment",
+    "Fehlerrate": "Failure rate",
+    "fehlgeschlagen / Prüfungen": "failed / checks",
+    "Je Punkt der höchste Wert aus {interval}.": "Each point is the highest value within {interval}.",
+    "Ping- und Paketverlust-Verlauf": "Ping and packet loss history",
+    "Detail-Zeitfenster": "Detail windows",
+    "Störungsblöcke im Detail": "Disruption blocks in detail",
+    "Vorfälle nach Ursache": "Incidents by cause",
+    "Anzahl": "Count",
+    "Gesamtdauer": "Total time",
+    "Längster": "Longest",
+    "Nr.": "No.",
+    "Verlust-Intervalle": "Loss intervals",
+    "Totalausfälle im Einzelnen": "Total outages one by one",
+    "Kennzahlen je Störungsblock": "Figures per disruption block",
+    "Kennzahlen für {count} von {total} Blöcken (alle mit Totalausfall und die längsten übrigen). Alle Blöcke"
+    " enthält die Detailtiefe „Detailliert“ und der CSV-Export.":
+        "Figures for {count} of {total} blocks (all with a total outage and the longest others). The detail "
+        "level “Detailed” and the CSV export contain every block.",
+    "Keine bewertbare Messung (bewerteter Modus, LAN, ohne VPN).": "No ratable test (rated mode, LAN, no VPN).",
+    "Bewertung {name}": "{name} rating",
+    "Messserver": "Test servers",
+    "{count} ältere Detail-Zeitfenster wurden ausgelassen; die Gesamtübersicht zeigt den vollen Zeitraum.":
+        "{count} older detail windows were left out; the overview covers the whole period.",
+    "Verbindung wiederhergestellt": "Connection restored",
+    "Ausfalldauer: {total} ({start} bis {end} Uhr)": "Outage lasted {total} ({start} to {end})",
+    "Ausfalldauer: {total} in {count} Ausfällen seit {start} Uhr":
+        "Outage time {total} in {count} outages since {start}",
     "Bericht & Daten exportieren":
         "Export report & data",
     "PDF, Textbericht oder CSV für einen frei wählbaren Zeitraum":

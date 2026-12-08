@@ -23,6 +23,15 @@ Screenshots rendered by [scripts/make_previews.py](scripts/make_previews.py) fro
 
 ![Dashboard: live ping per target, disrupted time today, ping history graph and grouped disruptions](docs/images/dashboard.png)
 
+<img src="docs/images/export.png" width="420" alt="Export dialog: period, connection mode, PDF, text or CSV, and the level of detail of the charts">
+
+PDF report: first page and one of the landscape chart pages.
+
+<p>
+<img src="docs/images/report.png" width="270" alt="First page of the PDF report: contract and system overview and figures per target">
+<img src="docs/images/report-chart.png" width="540" alt="Landscape page of the PDF report: ping and packet loss history with speed tests">
+</p>
+
 <img src="docs/images/settings.png" width="620" alt="Settings: network and targets, provider and plan, connection modes, app, privacy and updates">
 
 ## Features
@@ -37,7 +46,7 @@ Screenshots rendered by [scripts/make_previews.py](scripts/make_previews.py) fro
 | Outage vs. packet loss | Partial loss is never counted as an outage |
 | Own load excluded | Cycles during the app's own speed tests are flagged and not rated |
 | Standby aware | Pauses of the PC are not counted as disruptions |
-| Tray | Closing the window keeps it running; notification on a total outage and when the line is back; tray, window and taskbar icon show the live status |
+| Tray | Closing the window keeps it running; notification on a total outage, all-clear with the outage duration a few seconds after the line is back; tray, window and taskbar icon show the live status |
 
 ### Evaluation and evidence
 
@@ -49,9 +58,9 @@ Screenshots rendered by [scripts/make_previews.py](scripts/make_previews.py) fro
 | Speed test markers | Every own speed test is marked in the graph with the time under load; hover for download, upload and ping under load |
 | Speed tests | Official Ookla Speedtest CLI, on demand, at a fixed or a random interval |
 | Contract rating | Compares results with maximum, normal and minimum rate of your plan |
-| Statistics | Loss, median, P95, P99 and jitter per target |
+| Statistics | Loss, median, P95, P99 and jitter per target, DNS failure rate |
 | Export | Pick any period and connection mode, or *Last 24 hours*, *Last 7 days*, *Everything* |
-| PDF report | Contract and system overview, median, P95, P99, jitter and loss, ping history graph, disruption blocks and speed tests |
+| PDF report | Contract and system overview, all figures including DNS failure rate, ping and loss history on A4 landscape pages (*Compact*, *Standard* or *Detailed* with time windows and block charts), every disruption block, speed tests with idle and loaded ping and the contract criteria |
 | Text report | Method, environment and every disruption, as a file or to the clipboard |
 | CSV export | Disruptions, events or speed tests; separator follows the language |
 
@@ -109,8 +118,14 @@ Wi-Fi and VPN.
 | Only one of the two targets silent | WAN degradation | no |
 | Ping above the threshold (default 100 ms) | High latency (local or WAN) | no |
 
-An outage starts after 2 consecutive failing cycles (about 6 s) and ends with the first reply. Sustained loss starts
-at 8 % within the last minute. Incidents no more than 60 s apart are grouped into one block.
+A ping counts as lost if no reply arrives within 800 ms. An outage starts after 2 consecutive failing cycles (about
+6 s) and ends with the first reply; a failing DNS check alone never confirms a line outage. The all-clear notification
+follows after 2 cycles with replies. Sustained loss starts at 8 % within the last minute. Incidents no more than 60 s
+apart are grouped into one block.
+
+**Measurements from older builds:** Windows ends a ping early unless it is given more time than needed. Builds before
+the current v1.1.0 did not account for this and therefore counted replies as lost that were merely slower. Packet loss
+and outages recorded by them are too high; reports mark such periods with a warning.
 
 ## Standards used
 

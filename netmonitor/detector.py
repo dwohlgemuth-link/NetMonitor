@@ -68,6 +68,7 @@ def note_text(note: str) -> str:
 
 
 SEVERITY = ["local", "wan", "dns", "lat_local", "lat_wan", "partial"]
+LINE = ("local", "wan")  # Totalausfälle der Leitung: kein externes Ziel antwortet
 
 
 def classify(router: Probe, wan: Probe, wan2: Probe, dns: Probe,
@@ -130,15 +131,15 @@ class LossTracker:
         levels = {"loss_local": router_pct, "loss_wan": min(wan_pct, wan2_pct)}
 
         if self.current and levels[self.current] < self.CLOSE_PCT:
-            column = 1 if self.current == "loss_local" else 2
-            last = max((row[0] for row in self._window if row[column]), default=ts - 60)
+            columns = (1,) if self.current == "loss_local" else (2, 3)
+            last = max((row[0] for row in self._window if any(row[c] for c in columns)), default=ts - 60)
             events.append(("close", last + config.CYCLE_SECONDS, ""))
             self.current = None
         if self.current is None:
-            for category, column in (("loss_local", 1), ("loss_wan", 2)):
+            for category, columns in (("loss_local", (1,)), ("loss_wan", (2, 3))):
                 if levels[category] >= self.OPEN_PCT:
                     self.current = category
-                    start = next(row[0] for row in self._window if row[column])
+                    start = next(row[0] for row in self._window if any(row[c] for c in columns))
                     events.append(("open", category, start))
                     break
         return events
@@ -155,7 +156,8 @@ class IncidentDetector:
 
     Ein Totalausfall beginnt erst nach `confirm` unmittelbar aufeinanderfolgenden
     Ausfall-Zyklen und endet mit dem ersten Zyklus, in dem wieder etwas ankommt.
-    So wird kein Zyklus mit Verbindung als Ausfallzeit gezählt.
+    So wird kein Zyklus mit Verbindung als Ausfallzeit gezählt. Ein DNS-Ausfall bei
+    erreichbaren Zielen ist eine eigene Störung und bestätigt keinen Leitungsausfall.
 
     update() liefert Ereignisse:
       ("open",  kategorie, startzeit)
@@ -175,7 +177,10 @@ class IncidentDetector:
             events += self.reset(self._last_ts + config.CYCLE_SECONDS, N_("Messung unterbrochen"))
         self._last_ts = ts
 
-        if _is_outage(self.current) and not _is_outage(category):
+        # Leitungsausfall: vorbei, sobald ein externes Ziel antwortet (auch wenn DNS noch klemmt).
+        over = (self.current in LINE and category not in LINE) or (
+            _is_outage(self.current) and not _is_outage(category))
+        if over:
             events.append(("close", ts, ""))
             self.current = None
             self._pending.clear()
@@ -188,7 +193,7 @@ class IncidentDetector:
                 self._pending.clear()
         elif self._pending:
             previous = self._pending[-1][1]
-            if previous != category and not (_is_outage(previous) and _is_outage(category)):
+            if previous != category and not (previous in LINE and category in LINE):
                 self._pending.clear()
 
         self._pending.append((ts, category))

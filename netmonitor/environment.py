@@ -10,7 +10,8 @@ from .i18n import N_, tr
 
 _ADAPTER_COMMAND = (
     "$r = Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | "
-    "Sort-Object RouteMetric | Select-Object -First 1; "
+    "Sort-Object { $_.RouteMetric + (Get-NetIPInterface -InterfaceIndex $_.ifIndex "
+    "-AddressFamily IPv4).InterfaceMetric } | Select-Object -First 1; "
     "$a = Get-NetAdapter -InterfaceIndex $r.ifIndex; "
     "$ip = Get-NetIPAddress -InterfaceIndex $r.ifIndex -AddressFamily IPv4 | Select-Object -First 1; "
     "[pscustomobject]@{ InterfaceDescription = $a.InterfaceDescription; "

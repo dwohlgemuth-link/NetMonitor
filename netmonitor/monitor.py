@@ -9,19 +9,22 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 from . import config, environment, net
-from .detector import CATEGORIES, IncidentDetector, LossTracker, Probe, cause, classify
+from .detector import CATEGORIES, LINE, IncidentDetector, LossTracker, Probe, cause, classify
 from .i18n import N_, tr
 from .journal import EventJournal, OutageNotifier
 
 log = logging.getLogger(__name__)
 
 
+_echoes = ThreadPoolExecutor(max_workers=3 * config.PINGS_PER_CYCLE, thread_name_prefix="echo")
+
+
 def ping_series(ip: str) -> Probe:
-    replies = []
-    for _ in range(config.PINGS_PER_CYCLE):
-        latency = net.ping(ip, config.PING_TIMEOUT_MS)
-        if latency is not None:
-            replies.append(latency)
+    def echo(number):
+        time.sleep(number * config.PING_SPACING_S)
+        return net.ping(ip, config.PING_TIMEOUT_MS)
+
+    replies = [latency for latency in _echoes.map(echo, range(config.PINGS_PER_CYCLE)) if latency is not None]
     average = sum(replies) / len(replies) if replies else None
     return Probe(config.PINGS_PER_CYCLE, len(replies), average, rtts=tuple(replies))
 
@@ -140,7 +143,7 @@ class Monitor(threading.Thread):
         for event in events:
             if event[0] == "open":
                 _, category, start_ts = event
-                if CATEGORIES[category][1] or category == "partial":
+                if category in LINE or category == "partial":
                     self.db.drop_micro(start_ts)  # geht in diesem Vorfall auf
                     self._micro_id = None
                     self._outage_start = start_ts
@@ -171,8 +174,10 @@ class Monitor(threading.Thread):
         router, wan, wan2 = probes["router"], probes["wan"], probes["wan2"]
         confirmed = self.detector.current
         lost = {ip for ip, p in ((config.WAN_IP, wan), (config.WAN2_IP, wan2)) if p.received < p.sent}
-        if (loaded or not lost or router.received < router.sent or confirmed == "partial"
-                or (confirmed and CATEGORIES[confirmed][1])):
+        partial = confirmed == "partial" and category == "partial"
+        if partial:  # die Teilstörung läuft weiter: zwischenzeitlich Gezähltes geht in ihr auf
+            self.db.drop_micro(self._outage_start)
+        if loaded or not lost or router.received < router.sent or partial or confirmed in LINE:
             self._micro_id = None
             return
         if self._micro_id is None:
@@ -196,10 +201,20 @@ class Monitor(threading.Thread):
         self._reset_all(ts, N_("Einstellungen geändert"))
         self._dns = net.DnsCheck(config.dns_server(), config.DNS_NAMES)
 
+    def _interrupted(self, ts):
+        """Messlücke (Standby o. Ä.): alles Offene endet mit der letzten Messung, nicht erst jetzt."""
+        since = datetime.fromtimestamp(self._last_ts)
+        self._reset_all(self._last_ts + config.CYCLE_SECONDS, N_("Messung unterbrochen"))
+        self.db.add_events(
+            [(ts, "info", tr("Messung war seit {time} unterbrochen (z. B. Standby)").format(
+                time=f"{since:%H:%M:%S}"))], self._mode)
+
     def cycle(self):
         if self._reset_requested.is_set():
             self._clear_data()
         ts = time.time()
+        if self._last_ts is not None and ts - self._last_ts > config.GAP_SECONDS:
+            self._interrupted(ts)
         loaded = self.speedtest_running.is_set()
         futures = {
             "router": self._pool.submit(ping_series, config.ROUTER_IP),
@@ -222,15 +237,11 @@ class Monitor(threading.Thread):
             self._reset_all(ts, N_("Verbindungsmodus gewechselt"))
             self._mode = mode
             self.db.add_events([(ts, "info", tr("Verbindungsmodus: {mode}").format(mode=config.MODES[mode]))], mode)
-        if self._last_ts is not None and ts - self._last_ts > config.GAP_SECONDS:
-            self.journal.reset()
-            self.notifier.reset()
-            self._micro_id = None
-            since = datetime.fromtimestamp(self._last_ts)
-            self.db.add_events(
-                [(ts, "info", tr("Messung war seit {time} unterbrochen (z. B. Standby)").format(
-                    time=f"{since:%H:%M:%S}"))], mode)
         self._last_ts = ts
+
+        # Eine bereits tote Leitung kann ein Speedtest nicht auslasten: Der Ausfall läuft weiter.
+        if loaded and self.detector.current in LINE and not (probes["wan"].received or probes["wan2"].received):
+            loaded = False
 
         category = classify(*probes.values(), loaded)
         if loaded:  # eigene Last: laufende Vorfälle hier beenden, nichts Neues werten
@@ -242,7 +253,7 @@ class Monitor(threading.Thread):
         self._count_micro(ts, mode, probes, category, loaded)
 
         # Totalausfälle und eigene Last gehören nicht in die Verlustbewertung.
-        if confirmed and CATEGORIES[confirmed][1]:
+        if confirmed in LINE:
             self._apply(self.loss.reset(ts, N_("in Totalausfall übergegangen")), mode, "loss")
         elif loaded:
             self._apply(self.loss.reset(ts, N_("eigener Speedtest gestartet")), mode, "loss")
@@ -256,9 +267,12 @@ class Monitor(threading.Thread):
         entries = [] if loaded else self.journal.update(ts, category, probes, self.loss.current)
         if entries:
             self.db.add_events(entries, mode)
-        message = self.notifier.update(ts, confirmed if confirmed in ("local", "wan") else None)
+        message = self.notifier.update(
+            ts, confirmed if confirmed in LINE else None,
+            probes["wan"].received > 0 or probes["wan2"].received > 0, self._outage_start)
         if message:
             self.notifications.put(message)
+            log.info("Benachrichtigung: %s: %s", message[1], message[2])
 
         with self._lock:
             self._latest = {

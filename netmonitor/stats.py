@@ -27,7 +27,7 @@ class _Jitter:
 
     def add(self, ts, rtts):
         if self.last_ts is not None and ts - self.last_ts > config.GAP_SECONDS:
-            self.estimate, self.previous = 0.0, None
+            self.previous = None  # keine Differenz über die Lücke hinweg
         self.last_ts = ts
         for rtt in rtts:
             if self.previous is not None:
