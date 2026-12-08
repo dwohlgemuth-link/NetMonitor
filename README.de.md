@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.14-3776ab)
 ![Nur lokal](https://img.shields.io/badge/telemetry-none-lightgrey)
 
-**[Neueste Version herunterladen](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest)** (Installer oder portables ZIP)
+**[Neueste Version herunterladen](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest)** (Installer oder portables ZIP) · **[Webseite](https://dwohlgemuth-link.github.io/NetMonitor/)**
 
 Finde heraus, wann deine Internetverbindung wirklich wegbricht. NetMonitor misst rund um die Uhr von deinem
 Windows-PC aus, trennt Probleme im Heimnetz von Problemen beim Anbieter, protokolliert Speedtests gegen deinen Vertrag
@@ -77,6 +77,13 @@ Die Programme sind nicht signiert, deshalb kann Windows SmartScreen beim ersten 
 ("Weitere Informationen" > "Trotzdem ausführen").
 
 Einstellungen und Messwerte liegen in `%LocalAppData%\NetMonitor`, auch bei der portablen Fassung.
+
+**WinGet (geplant):** noch nicht verfügbar. Sobald das Paket in
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) gelistet ist, installiert es dieser Befehl:
+
+```powershell
+winget install --id dwohlgemuth-link.NetMonitor -e
+```
 
 ## Erste Schritte
 

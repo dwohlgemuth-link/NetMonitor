@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetMonitor: record internet outages and packet loss on Windows</title>
+<meta name="description" content="Monitor your internet line around the clock from your Windows PC: outages, packet loss and speed tests with a report for your provider. Open source, no cloud.">
+<meta name="author" content="Damon C. Wohlgemuth-Link">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#17191c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NetMonitor">
+<meta property="og:description" content="Find out when your internet connection really drops. Free and open source for Windows 10/11.">
+<meta property="og:url" content="https://dwohlgemuth-link.github.io/NetMonitor/">
+<meta property="og:image" content="https://dwohlgemuth-link.github.io/NetMonitor/images/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="images/icon.png">
+<style>
+:root{--bg:#17191c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--text:#f5f6f7;--muted:#b9bec4;--accent:#82b4ee;--green:#4ccf8a}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+html[lang=en] [lang=de],html[lang=de] [lang=en]{display:none}
+body{font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 600px at 8% 0,rgba(58,104,168,.24),transparent 70%),radial-gradient(800px 600px at 100% 100%,rgba(48,70,130,.2),transparent 70%)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{width:min(1100px,100% - 40px);margin-inline:auto}
+header{position:sticky;top:0;z-index:5;background:rgba(23,25,28,.8);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--text);white-space:nowrap}
+.brand img{width:28px;height:28px}
+nav{display:flex;gap:20px;margin-left:auto}
+nav a{color:var(--muted);font-size:14px}
+.lang{display:flex;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.lang button{font:600 13px/1 inherit;font-family:inherit;color:var(--muted);background:none;border:0;border-radius:5px;padding:7px 10px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--accent);color:#000}
+.hero{text-align:center;padding:72px 0 40px}
+.hero>img{border-radius:28px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+h1{font:600 clamp(36px,6vw,64px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:28px 0 12px;letter-spacing:-.01em}
+.sub{font-size:clamp(17px,2.2vw,22px);color:var(--muted);max-width:660px;margin-inline:auto}
+.pills{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:26px 0 32px;list-style:none}
+.pills li{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 16px;font-size:14px}
+.pills li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:9px;vertical-align:middle}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:200px;padding:11px 24px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);font-weight:600;transition:transform .15s,filter .15s}
+.btn:hover{text-decoration:none;transform:translateY(-2px);filter:brightness(1.12)}
+.btn small{font-weight:400;font-size:12px;opacity:.75}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#000}
+.meta{margin-top:16px;font-size:14px;color:var(--muted)}
+.note{max-width:700px;margin:28px auto 0;text-align:left;padding:16px 20px;border:1px solid var(--line);border-left:3px solid #f2c14e;border-radius:8px;background:var(--card);font-size:14px;color:var(--muted)}
+.note strong{color:var(--text)}
+section{padding:56px 0}
+h2{font-size:clamp(26px,3.4vw,34px);font-weight:600;text-align:center;line-height:1.25}
+.lead{text-align:center;color:var(--muted);margin:8px auto 32px;max-width:640px}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:24px}
+.tabs button{font:inherit;color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:8px 16px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.stage{display:flex;justify-content:center}
+.shot{padding:0;border:0;background:none;cursor:zoom-in;max-width:100%}
+.shot img{display:block;width:auto;height:auto;max-width:100%;max-height:760px;border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,.45)}
+.shot[hidden]{display:none}
+dialog{margin:auto;width:min(1320px,96vw);max-height:94vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#1d1f22;padding:12px;color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.82)}
+dialog img{display:block;max-width:100%;height:auto;margin-inline:auto;cursor:zoom-out}
+dialog button{position:sticky;top:0;float:right;z-index:1;font:inherit;width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#2c2f33;color:var(--text);cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:32px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:24px}
+.card h3{font-size:18px;font-weight:600;margin-bottom:8px}
+.card p{color:var(--muted);font-size:15px}
+ol.steps{list-style:none;counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:32px}
+ol.steps li{counter-increment:s;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:22px;color:var(--muted);font-size:15px}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--accent);color:#000;font-weight:700}
+ol.steps strong{display:block;color:var(--text);font-size:16px}
+.faq{max-width:780px;margin:32px auto 0}
+details{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px}
+summary{cursor:pointer;padding:14px 18px;font-weight:600}
+details p{padding:0 18px 16px;color:var(--muted)}
+code{font-family:"Cascadia Code",Consolas,monospace;font-size:.92em;background:rgba(255,255,255,.08);border-radius:4px;padding:1px 5px}
+.links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:28px}
+.links .btn{min-width:0;font-weight:400}
+footer{border-top:1px solid var(--line);padding:36px 0 48px;text-align:center;font-size:14px;color:var(--muted)}
+footer p{max-width:720px;margin:8px auto 0}
+@media(max-width:860px){nav{display:none}.lang{margin-left:auto}}
+@media(max-width:480px){.btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="images/icon.png" alt=""><span>NetMonitor</span></a>
+    <nav>
+      <a href="#preview"><span lang="en">Preview</span><span lang="de">Vorschau</span></a>
+      <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
+      <a href="#start"><span lang="en">Quick start</span><span lang="de">Schnellstart</span></a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/dwohlgemuth-link/NetMonitor">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language / Sprache">
+      <button type="button" data-set="en" aria-pressed="true">EN</button>
+      <button type="button" data-set="de" aria-pressed="false">DE</button>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <div class="hero">
+    <img src="images/icon.png" alt="App icon" width="128" height="128">
+    <h1>NetMonitor</h1>
+    <p class="sub" lang="en">Find out when your internet connection really drops. Measures around the clock from your Windows PC and gives you something to show your provider.</p>
+    <p class="sub" lang="de">Finde heraus, wann deine Internetverbindung wirklich ausfällt. Misst rund um die Uhr von deinem Windows-PC aus und liefert dir etwas, das du deinem Anbieter zeigen kannst.</p>
+    <ul class="pills">
+      <li><span lang="en">Local or provider fault?</span><span lang="de">Lokal oder Anbieter?</span></li>
+      <li><span lang="en">Outages &amp; packet loss</span><span lang="de">Ausfälle &amp; Paketverlust</span></li>
+      <li><span lang="en">Speed tests</span><span lang="de">Speedtests</span></li>
+      <li><span lang="en">Support report</span><span lang="de">Support-Bericht</span></li>
+    </ul>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/dwohlgemuth-link/NetMonitor/releases/latest" data-download="setup">
+        <span lang="en">Download installer</span><span lang="de">Installer herunterladen</span>
+        <small><span data-release="version">v1.0.0</span> · Setup.exe · <span lang="en" data-release="setup-size">24.3 MB</span><span lang="de" data-release="setup-size">24,3 MB</span></small>
+      </a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor/releases/latest" data-download="zip">
+        <span lang="en">Portable version</span><span lang="de">Portable Version</span>
+        <small><span data-release="version">v1.0.0</span> · portable.zip · <span lang="en" data-release="zip-size">33.9 MB</span><span lang="de" data-release="zip-size">33,9 MB</span></small>
+      </a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor">
+        GitHub
+        <small><span lang="en">Source code &amp; releases</span><span lang="de">Quellcode &amp; Releases</span></small>
+      </a>
+    </div>
+    <p class="meta" lang="en">Free and open source (MIT) · Windows 10 version 1809 or newer, 64-bit · Python not needed</p>
+    <p class="meta" lang="de">Kostenlos und Open Source (MIT) · Windows 10 ab Version 1809, 64 Bit · Python nicht nötig</p>
+    <div class="note">
+      <div lang="en"><strong>SmartScreen notice:</strong> the downloads are not code-signed, so Windows may warn on first start. Choose “More info” &gt; “Run anyway” if you downloaded the file from this project's GitHub releases.</div>
+      <div lang="de"><strong>SmartScreen-Hinweis:</strong> die Downloads sind nicht code-signiert, Windows kann daher beim ersten Start warnen. Wähle „Weitere Informationen“ &gt; „Trotzdem ausführen“, wenn du die Datei aus den GitHub-Releases dieses Projekts geladen hast.</div>
+    </div>
+  </div>
+
+  <section id="preview">
+    <h2><span lang="en">A look inside</span><span lang="de">Ein Blick in die App</span></h2>
+    <p class="lead" lang="en">Click to enlarge. Screenshots of the app filled with invented sample data.</p>
+    <p class="lead" lang="de">Zum Vergrößern anklicken. Bildschirmfotos der App mit erfundenen Beispieldaten.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="t0" aria-controls="p0" aria-selected="true"><span lang="en">Dashboard</span><span lang="de">Übersicht</span></button>
+      <button type="button" role="tab" id="t1" aria-controls="p1" aria-selected="false" tabindex="-1"><span lang="en">Settings</span><span lang="de">Einstellungen</span></button>
+    </div>
+    <div class="stage">
+      <button type="button" class="shot" role="tabpanel" id="p0" aria-labelledby="t0"><img src="images/dashboard.png" data-src-en="images/dashboard.png" data-src-de="images/dashboard.de.png" width="1280" height="980" loading="lazy" alt="Dashboard: live ping per target, disrupted time today, ping history graph and grouped disruptions" data-alt-de="Übersicht: Live-Ping je Ziel, heutige Störungszeit, Ping-Verlauf und zusammengefasste Störungen"></button>
+      <button type="button" class="shot" role="tabpanel" id="p1" aria-labelledby="t1" hidden><img src="images/settings.png" data-src-en="images/settings.png" data-src-de="images/settings.de.png" width="1000" height="1615" loading="lazy" alt="Settings: network and targets, provider and plan, connection modes, app, privacy and updates" data-alt-de="Einstellungen: Netzwerk und Ziele, Anbieter und Tarif, Verbindungsmodi, App, Datenschutz und Updates"></button>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2><span lang="en">Evidence instead of guesswork</span><span lang="de">Belege statt Bauchgefühl</span></h2>
+    <div class="grid">
+      <article class="card">
+        <h3><span lang="en">Local or provider?</span><span lang="de">Lokal oder Anbieter?</span></h3>
+        <p lang="en">Pings your router and two public addresses every 3 seconds and checks DNS, so a bad cable or Wi-Fi is told apart from an outage on the line.</p>
+        <p lang="de">Pingt alle 3 Sekunden deinen Router und zwei öffentliche Adressen und prüft DNS. So wird ein schlechtes Kabel oder WLAN von einer Störung der Leitung unterschieden.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Ping history with zoom</span><span lang="de">Ping-Verlauf mit Zoom</span></h3>
+        <p lang="en">30 minutes, 60 minutes or 24 hours with loss per target. Zoom with the mouse wheel, drag to pan.</p>
+        <p lang="de">30 Minuten, 60 Minuten oder 24 Stunden mit Verlust je Ziel. Mit dem Mausrad zoomen, durch Ziehen verschieben.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Grouped disruptions</span><span lang="de">Zusammengefasste Störungen</span></h3>
+        <p lang="en">A flapping line becomes one entry with duration, outage time and loss. Partial packet loss is never counted as an outage.</p>
+        <p lang="de">Eine flatternde Leitung wird zu einem Eintrag mit Dauer, Ausfallzeit und Verlust. Teilweiser Paketverlust zählt nie als Ausfall.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Speed tests against your plan</span><span lang="de">Speedtests gegen deinen Tarif</span></h3>
+        <p lang="en">Official Ookla CLI, manual or scheduled, after you accept Ookla's terms. Results are compared with your plan's rates using German Federal Network Agency criteria.</p>
+        <p lang="de">Offizielle Ookla CLI, manuell oder nach Zeitplan, nachdem du Ooklas Bedingungen angenommen hast. Bewertung gegen deine Tarifwerte nach den Kriterien der Bundesnetzagentur.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Report for your provider</span><span lang="de">Bericht für deinen Anbieter</span></h3>
+        <p lang="en">One click copies a text report with method, environment and every disruption. CSV export for disruptions, events and speed tests.</p>
+        <p lang="de">Ein Klick kopiert einen Textbericht mit Messmethode, Umgebung und jeder Störung. CSV-Export für Störungen, Ereignisse und Speedtests.</p>
+      </article>
+      <article class="card">
+        <h3><span lang="en">Local, no account</span><span lang="de">Lokal, ohne Konto</span></h3>
+        <p lang="en">Measurements stay on your PC. No telemetry, no advertising. The update check can be switched off.</p>
+        <p lang="de">Messdaten bleiben auf deinem PC. Keine Telemetrie, keine Werbung. Die Update-Prüfung ist abschaltbar.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="start">
+    <h2><span lang="en">Quick start</span><span lang="de">Schnellstart</span></h2>
+    <ol class="steps">
+      <li><strong><span lang="en">Install</span><span lang="de">Installieren</span></strong><span lang="en">Run the setup (no administrator rights needed), or unzip the portable folder and start <code>NetMonitor.exe</code>.</span><span lang="de">Setup ausführen (ohne Administratorrechte) oder den portablen Ordner entpacken und <code>NetMonitor.exe</code> starten.</span></li>
+      <li><strong><span lang="en">Enter your plan</span><span lang="de">Tarif eintragen</span></strong><span lang="en">Your router is detected. Add provider and rates under Settings.</span><span lang="de">Dein Router wird erkannt. Anbieter und Datenraten unter Einstellungen ergänzen.</span></li>
+      <li><strong><span lang="en">Let it run</span><span lang="de">Laufen lassen</span></strong><span lang="en">Closing the window keeps it measuring in the tray. The icon shows the live status.</span><span lang="de">Beim Schließen misst es im Infobereich weiter. Das Symbol zeigt den Live-Status.</span></li>
+      <li><strong><span lang="en">Copy the report</span><span lang="de">Bericht kopieren</span></strong><span lang="en">After a few days, copy the support report and send it to your provider.</span><span lang="de">Nach einigen Tagen den Support-Bericht kopieren und an den Anbieter schicken.</span></li>
+    </ol>
+  </section>
+
+  <section id="faq">
+    <h2>FAQ</h2>
+    <div class="faq">
+      <details>
+        <summary><span lang="en">Is the report legal proof?</span><span lang="de">Ist der Bericht ein rechtlicher Nachweis?</span></summary>
+        <p lang="en">No. In Germany only the Federal Network Agency's Breitbandmessung desktop app produces proof under section 57 (4) TKG. NetMonitor shows whether that measurement campaign is worth running.</p>
+        <p lang="de">Nein. In Deutschland liefert nur die Breitbandmessung-Desktop-App der Bundesnetzagentur einen Nachweis nach § 57 Abs. 4 TKG. NetMonitor zeigt, ob sich diese Messkampagne lohnt.</p>
+      </details>
+      <details>
+        <summary><span lang="en">How much data do speed tests use?</span><span lang="de">Wie viel Datenvolumen brauchen Speedtests?</span></summary>
+        <p lang="en">Every test saturates your line: roughly 1.5 GB at 1 Gbit/s. The app shows an estimate for your schedule; switch it off if you have a data cap.</p>
+        <p lang="de">Jeder Test lastet die Leitung aus: bei 1 Gbit/s rund 1,5 GB. Die App zeigt eine Schätzung für deinen Zeitplan; bei Datenlimit abschalten.</p>
+      </details>
+      <details>
+        <summary><span lang="en">Does the PC have to stay on?</span><span lang="de">Muss der PC an bleiben?</span></summary>
+        <p lang="en">Yes. Nothing is measured while the PC is off or in standby, and those pauses are not counted as disruptions.</p>
+        <p lang="de">Ja. Während der PC aus oder im Standby ist, wird nicht gemessen; diese Pausen zählen nicht als Störung.</p>
+      </details>
+      <details>
+        <summary><span lang="en">Does it work outside Germany or with other providers?</span><span lang="de">Funktioniert es mit jedem Anbieter?</span></summary>
+        <p lang="en">Yes, monitoring works with any connection. Outside Germany, treat the rating as a plain comparison with the rates you entered.</p>
+        <p lang="de">Ja, die Überwachung funktioniert mit jedem Anschluss. Außerhalb Deutschlands ist die Bewertung ein reiner Vergleich mit deinen eingetragenen Werten.</p>
+      </details>
+    </div>
+    <div class="links">
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor#readme"><span lang="en">Documentation</span><span lang="de">Dokumentation</span></a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor/discussions">Discussions</a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor/issues"><span lang="en">Report a problem</span><span lang="de">Problem melden</span></a>
+      <a class="btn" href="https://github.com/dwohlgemuth-link/NetMonitor/blob/master/PRIVACY.md"><span lang="en">Privacy policy</span><span lang="de">Datenschutz</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Damon C. Wohlgemuth-Link · <a href="https://github.com/dwohlgemuth-link/NetMonitor/blob/master/LICENSE"><span lang="en">MIT License</span><span lang="de">MIT-Lizenz</span></a></div>
+    <p lang="en">This page uses no cookies, tracking or third-party scripts; only your language choice is stored in your browser. It is hosted on GitHub Pages and asks api.github.com for the latest release, so GitHub processes your IP address.</p>
+    <p lang="de">Diese Seite nutzt keine Cookies, kein Tracking und keine Skripte von Dritten; nur deine Sprachwahl wird in deinem Browser gespeichert. Sie wird über GitHub Pages bereitgestellt und fragt bei api.github.com das neueste Release ab, daher verarbeitet GitHub deine IP-Adresse.</p>
+    <p lang="en">Ookla and Speedtest are trademarks of Ookla, LLC. This independent open-source project is not affiliated with Ookla, the German Federal Network Agency or any internet provider.</p>
+    <p lang="de">Ookla und Speedtest sind Marken von Ookla, LLC. Dieses unabhängige Open-Source-Projekt steht in keiner Verbindung zu Ookla, der Bundesnetzagentur oder einem Internetanbieter.</p>
+  </div>
+</footer>
+
+<dialog id="box">
+  <button type="button" aria-label="Close">✕</button>
+  <img alt="">
+</dialog>
+
+<script>
+(() => {
+  const $$ = s => [...document.querySelectorAll(s)];
+  const images = $$('.shot img');
+  images.forEach(i => i.dataset.altEn = i.alt);
+
+  const setLanguage = lang => {
+    document.documentElement.lang = lang;
+    $$('[data-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.set === lang));
+    images.forEach(i => {
+      i.src = lang === 'de' ? i.dataset.srcDe : i.dataset.srcEn;
+      i.alt = lang === 'de' ? i.dataset.altDe : i.dataset.altEn;
+    });
+    document.querySelector('#box button').setAttribute('aria-label', lang === 'de' ? 'Schließen' : 'Close');
+  };
+  let stored = null;
+  try { stored = localStorage.getItem('lang'); } catch { /* storage blocked */ }
+  const preferred = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+  setLanguage(stored === 'de' || stored === 'en' ? stored : preferred.toLowerCase().startsWith('de') ? 'de' : 'en');
+  $$('[data-set]').forEach(b => b.addEventListener('click', () => {
+    setLanguage(b.dataset.set);
+    try { localStorage.setItem('lang', b.dataset.set); } catch { /* storage blocked */ }
+  }));
+
+  const tabs = $$('[role=tab]');
+  const select = tab => tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', e => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+
+  const box = document.getElementById('box');
+  const large = box.querySelector('img');
+  $$('.shot').forEach(s => s.addEventListener('click', () => {
+    const img = s.querySelector('img');
+    large.src = img.src;
+    large.alt = img.alt;
+    box.showModal();
+  }));
+  box.addEventListener('click', () => box.close());
+
+  // Shows the newest release; on any failure the static values and the releases/latest links stay.
+  const showLatestRelease = async () => {
+    const repo = 'dwohlgemuth-link/NetMonitor';
+    const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`,
+      { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const release = await response.json();
+    const find = suffix => release.assets.find(a => a.name.endsWith(suffix)
+      && a.browser_download_url.startsWith(`https://github.com/${repo}/releases/download/`) && a.size > 0);
+    const assets = { setup: find('-Setup.exe'), zip: find('-win-x64-portable.zip') };
+    if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name) || !assets.setup || !assets.zip) return;
+
+    $$('[data-release=version]').forEach(e => e.textContent = release.tag_name);
+    for (const [key, asset] of Object.entries(assets)) {
+      $$(`[data-download=${key}]`).forEach(e => e.href = asset.browser_download_url);
+      $$(`[data-release=${key}-size]`).forEach(e => e.textContent = (asset.size / 1048576)
+        .toLocaleString(e.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB');
+    }
+  };
+  showLatestRelease().catch(() => { });
+})();
+</script>
+</body>
+</html>

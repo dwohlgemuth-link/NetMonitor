@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  actions: read
+  pages: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -16,6 +18,8 @@ jobs:
   release:
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     defaults:
       run:
         shell: pwsh
@@ -29,6 +33,7 @@ jobs:
           python-version: '3.14'
 
       - name: Read version
+        id: version
         run: |
           $match = Select-String -Path netmonitor\__init__.py -Pattern '__version__\s*=\s*"(\d+\.\d+\.\d+)"'
           $version = $match.Matches[0].Groups[1].Value
@@ -42,6 +47,7 @@ jobs:
           }
           "VERSION=$version" >> $env:GITHUB_ENV
           "TAG=$tag" >> $env:GITHUB_ENV
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Install Inno Setup
         run: |
@@ -69,3 +75,79 @@ jobs:
               gh release create $env:TAG @assets --target $env:GITHUB_SHA --title "NetMonitor $env:VERSION" --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release failed.' }
+
+      # Writes version and sizes of the latest release (never an older one) into the site and the READMEs.
+      - name: Update version on website and READMEs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest"
+          if ($LASTEXITCODE -ne 0) { throw 'Reading the latest release failed.' }
+          $release = $json | ConvertFrom-Json
+          $tag = $release.tag_name
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Unexpected tag name $tag." }
+
+          function Set-Match([string]$text, [string]$pattern, [string]$replacement) {
+              if ($text -notmatch $pattern) { throw "Pattern not found: $pattern" }
+              $text -replace $pattern, $replacement
+          }
+          function Update-File([string]$path, [scriptblock]$change) {
+              $full = Join-Path $PWD $path
+              $text = [IO.File]::ReadAllText($full)
+              [IO.File]::WriteAllText($full, (& $change $text))
+          }
+
+          git fetch origin master
+          if ($LASTEXITCODE -ne 0) { throw 'git fetch failed.' }
+          git checkout -B master origin/master
+          if ($LASTEXITCODE -ne 0) { throw 'git checkout failed.' }
+
+          Update-File 'docs/index.html' {
+              param($html)
+              $html = Set-Match $html '(data-release="version">)[^<]*' "`${1}$tag"
+              foreach ($asset in @(@('setup', '-win-x64-Setup.exe'), @('zip', '-win-x64-portable.zip'))) {
+                  $key, $suffix = $asset
+                  $bytes = ($release.assets | Where-Object { $_.name.EndsWith($suffix) } | Select-Object -First 1).size
+                  if (-not $bytes) { throw "Release $tag has no *$suffix asset." }
+                  $size = [string]::Format([cultureinfo]::InvariantCulture, '{0:0.0}', $bytes / 1MB)
+                  $html = Set-Match $html "(lang=`"en`" data-release=`"$key-size`">)[^<]*" "`${1}$size MB"
+                  $html = Set-Match $html "(lang=`"de`" data-release=`"$key-size`">)[^<]*" "`${1}$($size.Replace('.', ',')) MB"
+              }
+              $html
+          }
+          foreach ($readme in 'README.md', 'README.de.md') {
+              Update-File $readme {
+                  param($text)
+                  Set-Match $text 'NetMonitor-v\d+\.\d+\.\d+(?=-win-x64-(Setup\.exe|portable\.zip))' "NetMonitor-$tag"
+              }
+          }
+
+          git add docs/index.html README.md README.de.md
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host "Already up to date ($tag)."; exit 0 }
+          git -c user.name='Damon C. Wohlgemuth-Link' -c user.email='d.wohlgemuth-link@gmx.de' commit -m "Update website and READMEs for $tag [skip ci]"
+          if ($LASTEXITCODE -ne 0) { throw 'git commit failed.' }
+          git push origin master
+          if ($LASTEXITCODE -ne 0) { throw 'git push failed.' }
+          # A push made with the workflow token does not rebuild GitHub Pages by itself.
+          gh api -X POST "repos/$env:GITHUB_REPOSITORY/pages/builds"
+          if ($LASTEXITCODE -ne 0) { throw 'Requesting the Pages build failed.' }
+
+  # Opens the update pull request in microsoft/winget-pkgs. Needs the WINGET_TOKEN secret (classic token),
+  # a fork of winget-pkgs under the repository owner and a first version already listed there.
+  # A job of this workflow, because a release created with the workflow token triggers no other workflow.
+  winget-releaser:
+    needs: release
+    runs-on: windows-latest
+    permissions: {}
+    env:
+      HAS_WINGET_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+    steps:
+      - name: Submit to WinGet
+        if: env.HAS_WINGET_TOKEN == 'true'
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: dwohlgemuth-link.NetMonitor
+          release-tag: ${{ needs.release.outputs.tag }}
+          installers-regex: '-Setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

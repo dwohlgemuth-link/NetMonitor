@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.14-3776ab)
 ![Local only](https://img.shields.io/badge/telemetry-none-lightgrey)
 
-**[Download the latest release](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest)** (installer or portable ZIP)
+**[Download the latest release](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest)** (installer or portable ZIP) · **[Website](https://dwohlgemuth-link.github.io/NetMonitor/)**
 
 Find out when your internet connection really drops. NetMonitor measures around the clock from your Windows PC,
 tells local problems apart from provider problems, logs speed tests against your contract, and writes a report you
@@ -75,6 +75,13 @@ Requirements: Windows 10 version 1809 or newer, or Windows 11, 64-bit.
 The binaries are not code-signed, so Windows SmartScreen may warn on first start ("More info" > "Run anyway").
 
 Settings and measurements are stored in `%LocalAppData%\NetMonitor`, also for the portable version.
+
+**WinGet (planned):** not available yet. Once the package is listed in
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), this installs it:
+
+```powershell
+winget install --id dwohlgemuth-link.NetMonitor -e
+```
 
 ## Quick start
 
