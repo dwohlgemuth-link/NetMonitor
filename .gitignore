@@ -1,0 +1,34 @@
+# Measurement data, settings and logs are private and never belong in the repository
+*.db
+*.db-*
+*.db.*
+*.sqlite*
+*.log
+*.log.*
+*.csv
+config.json
+settings.json
+settings.tmp
+.env
+data/
+
+# Ookla Speedtest CLI: downloaded by the app, its license forbids redistribution
+tools/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+release/
+
+# Editors, agents, Windows
+.vscode/
+.idea/
+Thumbs.db
+[Dd]esktop.ini
+*.lnk

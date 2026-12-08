@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: English or German is fine. Setup questions belong in Discussions.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Variant
+      options:
+        - Installer
+        - Portable ZIP
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Connection
+      description: Router or modem model, LAN or Wi-Fi, repeater, VPN.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: >-
+        From %LocalAppData%\NetMonitor\netmonitor.log. Logs contain IP addresses; remove what you do not want to
+        publish. Never attach your database.
+      render: text
