@@ -77,6 +77,24 @@ QPushButton#segment[side="right"] {{ border-top-right-radius: {RADIUS}px;
 QPushButton#segment:hover {{ background: {HOVER}; color: {INK}; }}
 QPushButton#segment:checked {{ background: {SELECTED}; color: {INK}; }}
 
+QDateTimeEdit {{ background: {RAISED}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS}px;
+    padding: 0 12px; min-height: {CONTROL_HEIGHT - 2}px; max-height: {CONTROL_HEIGHT - 2}px;
+    selection-background-color: #3f6590; }}
+QDateTimeEdit:hover {{ border-color: #66666f; }}
+QDateTimeEdit:focus {{ border-color: {ACCENT}; }}
+QDateTimeEdit::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; border: none;
+    width: 30px; }}
+QDateTimeEdit::down-arrow {{ image: url({ASSETS}/down.svg); width: 12px; height: 12px; }}
+QCalendarWidget QWidget {{ background: {RAISED}; alternate-background-color: {RAISED}; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: {CARD}; }}
+QCalendarWidget QToolButton {{ background: transparent; border: none; border-radius: 6px; padding: 5px 10px; }}
+QCalendarWidget QToolButton:hover {{ background: {HOVER}; }}
+QCalendarWidget QToolButton::menu-indicator {{ image: none; }}
+QCalendarWidget QAbstractItemView {{ background: {RAISED}; selection-background-color: #3f6590;
+    selection-color: {INK}; outline: none; }}
+QCalendarWidget QAbstractItemView:disabled {{ color: #6d6d68; }}
+QCalendarWidget QSpinBox {{ min-height: 24px; max-height: 24px; }}
+
 QComboBox, QSpinBox {{ background: {RAISED}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS}px;
     padding: 0 12px; min-height: {CONTROL_HEIGHT - 2}px; max-height: {CONTROL_HEIGHT - 2}px; }}
 QComboBox:hover, QSpinBox:hover {{ border-color: #66666f; }}

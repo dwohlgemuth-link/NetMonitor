@@ -69,30 +69,63 @@ def _metric_cells(metrics: dict) -> list:
     return [fmt_number(metrics[t][key], digits) for t in stats.PING_TARGETS for key, _, digits in CSV_METRICS]
 
 
-def export_blocks_csv(db, path: str):
+def period_incidents(db, since: float, until: float, mode: str | None, now: float) -> list[dict]:
+    """Vorfälle im Zeitraum, aufsteigend und auf dessen Grenzen zugeschnitten.
+
+    end_ts bleibt nur dann leer (läuft), wenn der Zeitraum bis in die Gegenwart reicht.
+    """
+    result = []
+    for incident in reversed(db.incidents(since, until=until, mode=mode)):
+        item = dict(incident, start_ts=max(incident["start_ts"], since))
+        if item["end_ts"] is None:
+            if until < now - 60:
+                item["end_ts"] = until
+        else:
+            item["end_ts"] = min(item["end_ts"], until)
+        result.append(item)
+    return result
+
+
+def mode_name(mode: str | None) -> str:
+    return tr("Alle Modi") if mode is None else config.MODES[mode]
+
+
+def metrics_of(db, start: float, end: float, mode: str | None = None) -> dict:
+    return stats.summarize(db.iter_ping_rows(start, end, mode))
+
+
+def has_samples(metrics: dict) -> bool:
+    return any(metrics[target]["sent"] for target in stats.PING_TARGETS)
+
+
+def export_blocks_csv(db, path: str, since: float = 0, until: float | None = None, mode: str | None = None):
     """Gesamtwerte, Störungsblöcke und Einzelvorfälle in einer Tabelle (Spalte "Ebene")."""
     now = time.time()
-    incidents = list(reversed(db.incidents()))
+    until = now if until is None else until
+    incidents = period_incidents(db, since, until, mode, now)
 
-    def row(level, start, end, running, outage, outages, intervals, what, note, mode, measured_mode=None):
+    def row(level, start, end, running, outage, outages, intervals, what, note, row_mode, metrics=None):
         stop = now if running else end
         return [
             level, iso(start), iso(None if running else end), fmt_number(stop - start, 1),
-            fmt_number(outage, 1), outages, intervals, what, note, config.MODES[mode],
-            *_metric_cells(stats.summarize(db.ping_rows(start, stop, measured_mode))),
+            fmt_number(outage, 1), outages, intervals, what, note, config.MODES[row_mode],
+            *_metric_cells(metrics or metrics_of(db, start, stop)),
         ]
 
     def rows():
-        overview = db.sample_overview(0)
+        overview = db.sample_overview(since, until, mode)
         blocks = group_incidents(incidents, now)
         if overview["first"] is not None:
             end = overview["last"] + config.CYCLE_SECONDS
-            for mode in dict.fromkeys([*config.MODES, *(b["mode"] for b in blocks)]):
-                if db.ping_rows(overview["first"], end, mode):
-                    group = [b for b in blocks if b["mode"] == mode]
+            wanted = [mode] if mode else dict.fromkeys([*config.MODES, *(b["mode"] for b in blocks)])
+            for current in wanted:
+                metrics = metrics_of(db, overview["first"], end, current)
+                if has_samples(metrics):
+                    group = [b for b in blocks if b["mode"] == current]
                     yield row(tr("Gesamt"), overview["first"], end, False,
                               sum(b["outage_s"] for b in group), sum(b["interruptions"] for b in group),
-                              sum(b["loss_intervals"] for b in group), tr("Alle Messungen"), "", mode, mode)
+                              sum(b["loss_intervals"] for b in group), tr("Alle Messungen"), "", current,
+                              metrics)
         for b in blocks:
             yield row(tr("Störungsblock"), b["start_ts"], b["end_ts"], b["running"], b["outage_s"],
                       b["interruptions"], b["loss_intervals"], b["cause"], "", b["mode"])
@@ -112,16 +145,18 @@ def export_blocks_csv(db, path: str):
     ], rows())
 
 
-def export_events_csv(db, path: str):
+def export_events_csv(db, path: str, since: float = 0, until: float = 1e12, mode: str | None = None):
     _write_csv(path, [tr("Zeit (ISO 8601)"), tr("Ereignis"), tr("Verbindungsmodus")],
-               ([iso(e["ts"]), e["text"], config.MODES[e["mode"]]] for e in db.events()))
+               ([iso(e["ts"]), e["text"], config.MODES[e["mode"]]]
+                for e in db.events(since=since, until=until, mode=mode)))
 
 
-def export_speedtests_csv(db, path: str, terms: dict | None = None):
+def export_speedtests_csv(db, path: str, since: float = 0, until: float = 1e12, mode: str | None = None,
+                          terms: dict | None = None):
     terms = terms or config.CONTRACT
 
     def rows():
-        for s in db.speedtests():
+        for s in db.speedtests(since, until=until, mode=mode):
             rated = (s["ok"] and contract.has_terms(terms)
                      and contract.comparable(s["mode"], s["medium"], s["vpn"]))
             yield [
@@ -144,8 +179,8 @@ def export_speedtests_csv(db, path: str, terms: dict | None = None):
         N_("Server"), N_("Ergebnis-Link"), N_("Auslöser"))], rows())
 
 
-def _environment_lines(db, since: float, tests: list) -> list[str]:
-    checks = db.environments(since)
+def _environment_lines(db, since: float, until: float, only: str | None, tests: list) -> list[str]:
+    checks = db.environments(since, until, only)
     lines = [tr("Betriebssystem: {os}").format(os=environment.windows_version())]
     if not checks:
         lines.append(tr("Noch keine Erfassung der Netzwerkumgebung im Zeitraum."))
@@ -256,13 +291,24 @@ def _connection_lines(terms: dict) -> list[str]:
     ]
 
 
-def support_report(db, days: int = 7, now: float | None = None, terms: dict | None = None) -> str:
+def span_text(since: float, until: float) -> str:
+    days = (until - since) / 86400
+    if days >= 1 and abs(days - round(days)) < 0.005:
+        return tr("{days} Tage").format(days=round(days)) if round(days) != 1 else tr("1 Tag")
+    if days >= 2:
+        return tr("{days} Tage").format(days=fmt_number(days, 1))
+    return fmt_duration(until - since)
+
+
+def support_report(db, days: int = 7, now: float | None = None, terms: dict | None = None,
+                   since: float | None = None, until: float | None = None, mode: str | None = None) -> str:
     now = now or time.time()
     terms = terms or config.CONTRACT
-    since = now - days * 86400
-    incidents = list(reversed(db.incidents(since)))
-    tests = list(reversed(db.speedtests(since)))
-    overview = db.sample_overview(since)
+    until = now if until is None else until
+    since = until - days * 86400 if since is None else since
+    incidents = period_incidents(db, since, until, mode, now)
+    tests = list(reversed(db.speedtests(since, until=until, mode=mode)))
+    overview = db.sample_overview(since, until, mode)
 
     def duration(i):
         end = i["end_ts"] if i["end_ts"] is not None else now
@@ -281,7 +327,9 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
     lines = [
         tr("STÖRUNGSBERICHT INTERNETANSCHLUSS"),
         tr("Erstellt: {time}").format(time=iso(now)),
-        tr("Berichtszeitraum: {a} bis {b} ({days} Tage)").format(a=iso(since), b=iso(now), days=days),
+        tr("Berichtszeitraum: {a} bis {b} ({span})").format(a=iso(since), b=iso(until),
+                                                           span=span_text(since, until)),
+        tr("Verbindungsmodus: {mode}").format(mode=mode_name(mode)),
         tr("Messzeitraum (erste bis letzte Messung): {range}").format(range=measured),
         tr("Davon tatsächlich überwacht: {time}").format(time=fmt_duration(overview["seconds"])),
         tr("Davon eigene Speedtests (von der Störungsbewertung ausgenommen): {time}").format(
@@ -291,7 +339,7 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
         *_connection_lines(terms),
         "",
         tr("2. SYSTEM UND MESSUMGEBUNG"),
-        *_environment_lines(db, since, tests),
+        *_environment_lines(db, since, until, mode, tests),
         "",
         tr("3. MESSVERFAHREN UND BEGRIFFE"),
         tr("Alle {cycle:g} s je {pings} ICMP-Echo-Anfragen (RFC 792) an {router}, {wan} und {wan2};").format(
@@ -329,24 +377,26 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
         lines.append(tr("  Keine Vorfälle im Zeitraum."))
     modes = dict.fromkeys([*config.MODES, *(i["mode"] for i in incidents)])
     for category in CATEGORIES:
-        for mode in modes:
-            group = [i for i in incidents if i["category"] == category and i["mode"] == mode]
+        for current in modes:
+            group = [i for i in incidents if i["category"] == category and i["mode"] == current]
             if group:
                 lines.append(f"  {cause(category)}")
                 lines.append(tr("    [{mode}] {count} mal, gesamt {total}, längster {longest}").format(
-                    mode=config.MODES[mode], count=len(group), total=fmt_duration(sum(map(duration, group))),
+                    mode=config.MODES[current], count=len(group), total=fmt_duration(sum(map(duration, group))),
                     longest=fmt_duration(max(map(duration, group)))))
 
-    loss = db.loss_stats(since)
+    loss = db.loss_stats(since, until, mode)
     lines += ["", tr("6. KENNZAHLEN GESAMT (ohne eigene Speedtests)")]
-    for mode, label in config.MODES.items():
-        rows = db.ping_rows(since, now, mode)
-        if not rows:
+    for current, label in config.MODES.items():
+        if mode not in (None, current):
+            continue
+        metrics = metrics_of(db, since, until, current)
+        if not has_samples(metrics):
             continue
         lines.append(f"  [{label}]")
-        lines += _metric_lines(stats.summarize(rows), "    ")
-        if (mode, "dns") in loss:
-            lost, sent = loss[mode, "dns"]
+        lines += _metric_lines(metrics, "    ")
+        if (current, "dns") in loss:
+            lost, sent = loss[current, "dns"]
             lines.append(f"    {tr('DNS-Auflösung'):<19} " + tr("{lost} von {sent} Prüfungen fehlgeschlagen = {pct} %")
                          .format(lost=lost, sent=sent, pct=fmt_number(100 * lost / sent, 2)))
 
@@ -367,7 +417,7 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
         lines.append("  " + tr("{a} bis {b}").format(a=iso(b["start_ts"]), b=iso(None if b["running"] else end)))
         lines.append(f"  {b['cause']}")
         lines.append(f"    {detail} | {config.MODES[b['mode']]}")
-        lines += _metric_lines(stats.summarize(db.ping_rows(b["start_ts"], end)), "    ")
+        lines += _metric_lines(metrics_of(db, b["start_ts"], end), "    ")
         # Einzelne Totalausfälle innerhalb eines Blocks zusätzlich mit eigenen Werten
         if len(b["incidents"]) > 1:
             for i in b["incidents"]:
@@ -375,7 +425,7 @@ def support_report(db, days: int = 7, now: float | None = None, terms: dict | No
                     stop = now if i["end_ts"] is None else i["end_ts"]
                     lines.append("    " + tr("Totalausfall {start}, {time}: {cause}").format(
                         start=iso(i["start_ts"]), time=fmt_duration(duration(i)), cause=cause(i["category"])))
-                    lines += _metric_lines(stats.summarize(db.ping_rows(i["start_ts"], stop)), "      ")
+                    lines += _metric_lines(metrics_of(db, i["start_ts"], stop), "      ")
     if not incidents:
         lines.append("  –")
 

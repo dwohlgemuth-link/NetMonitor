@@ -759,7 +759,7 @@ class MainWindowTest(unittest.TestCase):
                 # Ohne Messwerte grau, in Fenster und Tray dasselbe Statussymbol.
                 self.assertEqual(window.windowIcon().cacheKey(), window.icons["idle"].cacheKey())
                 self.assertEqual(window.tray.icon().cacheKey(), window.icons["idle"].cacheKey())
-                self.assertEqual(window.report_button.text(), "Beispielnetz-Support-Bericht kopieren")
+                self.assertEqual(window.export_button.text(), "Bericht && Daten exportieren")
                 window.open_settings()
                 view = window.settings_view
                 view.language.setCurrentIndex(view.language.findData("en"))
@@ -767,7 +767,7 @@ class MainWindowTest(unittest.TestCase):
                 view.autostart.setChecked(True)
                 view.save()
                 self.assertIsNone(window.settings_view)
-                self.assertEqual(window.report_button.text(), "Copy Beispielnetz support report")
+                self.assertEqual(window.export_button.text(), "Export report && data")
                 self.assertEqual(window.tabs.tabText(0), "Grouped disruptions")
                 self.assertEqual(config.WAN_IP, "9.9.9.9")
                 self.assertEqual(config.Settings(settings.path).get("language"), "en")
@@ -780,6 +780,108 @@ class MainWindowTest(unittest.TestCase):
                 window.tray.hide()
                 window.deleteLater()
                 db.close()
+
+
+class ExportTest(unittest.TestCase):
+    """Zeitraum und Verbindungsmodus gelten für alle Ausgaben; Speedtests stehen im Verlauf."""
+
+    @classmethod
+    def setUpClass(cls):
+        SettingsViewTest.setUpClass()
+
+    def setUp(self):
+        configure()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = Path(self.tmp.name)
+        self.db = Database(self.folder / "export.db")
+        self.now = time.time()
+        # Zwei Tage zurück: ein Ausfall im WLAN. Letzte Stunde: ein Ausfall und ein Speedtest direkt per LAN.
+        self.old = self.now - 2 * 86400
+        for start, mode in ((self.old, "repeater"), (self.now - 1800, "direct")):
+            for offset in range(0, 300, 3):
+                loaded = mode == "direct" and 90 <= offset < 120
+                probes = {target: Probe(3, 3, 10.0, rtts=(9, 10, 11)) for target in ("router", "wan", "wan2")}
+                probes["dns"] = Probe(1, 1, None, dns_ms=5.0)
+                self.db.add_samples(start + offset, probes, loaded, mode)
+            incident = self.db.open_incident("wan", start + 30, mode)
+            self.db.close_incident(incident, start + 60)
+        self.db.add_speedtest(dict(
+            ts=self.now - 1800 + 90, mode="direct", ok=1, down_mbps=480.0, up_mbps=45.0, ping_ms=12.0,
+            jitter_ms=1.0, down_loaded_ms=38.0, up_loaded_ms=24.0, trigger="manuell", medium="LAN",
+            status=contract.NOT_RATED))
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+        configure()
+
+    def csv_rows(self, export, **period):
+        path = self.folder / "x.csv"
+        export(self.db, str(path), **period)
+        return path.read_text(encoding="utf-8-sig").splitlines()[1:]
+
+    def test_period_and_mode_limit_every_output(self):
+        recent = {"since": self.now - 3600, "until": self.now}
+        self.assertEqual(len(self.csv_rows(report.export_speedtests_csv, **recent)), 1)
+        self.assertEqual(self.csv_rows(report.export_speedtests_csv, since=self.old - 60, until=self.old + 600), [])
+        self.assertEqual(sum("Repeater" in row for row in self.csv_rows(report.export_blocks_csv, **recent)), 0)
+        everything = {"since": self.db.first_timestamp(), "until": self.now}
+        self.assertGreater(len(self.csv_rows(report.export_blocks_csv, **everything)),
+                           len(self.csv_rows(report.export_blocks_csv, **recent)))
+        wireless = report.support_report(self.db, mode="repeater", **everything)
+        self.assertIn("Verbindungsmodus: Repeater", wireless)
+        self.assertIn("Keine Speedtests im Zeitraum.", wireless)
+        self.assertNotIn("[Direkt-LAN]", wireless)
+
+    def test_incidents_are_cut_to_the_period(self):
+        incidents = report.period_incidents(self.db, self.old + 40, self.old + 50, None, self.now)
+        self.assertEqual([(i["start_ts"], i["end_ts"]) for i in incidents], [(self.old + 40, self.old + 50)])
+
+    def test_speedtest_mark_covers_the_load_and_its_tooltip_names_the_values(self):
+        from netmonitor.graph import speedtest_lines
+
+        mark, = self.db.speedtest_marks(self.now - 3600, self.now)
+        self.assertAlmostEqual(mark["end_ts"] - mark["ts"], 27, delta=0.1)
+        text = "\n".join(speedtest_lines(mark))
+        for expected in ("480", "45", "38", "24"):
+            self.assertIn(expected, text)
+
+    def test_pdf_report_is_written(self):
+        from netmonitor import pdf_report
+
+        data = pdf_report.collect(self.db, self.db.first_timestamp(), self.now)
+        self.assertEqual(len(data["blocks"]), 2)
+        self.assertEqual([label for label, _ in data["metrics"]], list(config.MODES.values())[:2])
+        path = self.folder / "bericht.pdf"
+        pdf_report.render(data, str(path))
+        content = path.read_bytes()
+        self.assertTrue(content.startswith(b"%PDF"))
+        self.assertGreater(len(content), 10000)
+        empty = pdf_report.collect(self.db, self.now - 86400 * 40, self.now - 86400 * 39)
+        pdf_report.render(empty, str(path))  # leerer Zeitraum ergibt ebenfalls ein Dokument
+
+    def test_dialog_quick_ranges_and_exports(self):
+        from netmonitor.export_ui import ExportDialog
+
+        dialog = ExportDialog(None, self.db, table=2)
+        since, until = dialog.period()
+        self.assertAlmostEqual(until - since, 86400, delta=120)
+        dialog.choose_range(None)
+        self.assertLessEqual(dialog.period()[0], self.old)
+        for kind in ("pdf", "txt", "csv"):
+            dialog.choose_format(kind)
+            path = self.folder / f"out.{kind}"
+            dialog.export(str(path))
+            deadline = time.time() + 20
+            while dialog.busy and time.time() < deadline:
+                time.sleep(0.05)
+                dialog._poll() if dialog.busy else None
+            self.assertTrue(path.exists() and path.stat().st_size > 100, kind)
+            self.assertEqual(dialog.saved_path, str(path))
+        self.assertIn("speedtests", dialog.default_name())
+        dialog.end_field.setDateTime(dialog.start_field.dateTime().addSecs(-3600))
+        self.assertFalse(dialog.save_button.isEnabled())
+        dialog.deleteLater()
 
 
 class UpdatePopupTest(unittest.TestCase):

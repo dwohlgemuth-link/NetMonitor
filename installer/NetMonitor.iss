@@ -3,7 +3,7 @@
 ; Messdaten liegen getrennt in %LocalAppData%\NetMonitor und überstehen Updates.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #define AppName "NetMonitor"
 #define AppExe "NetMonitor.exe"

@@ -41,7 +41,7 @@ program folder (setup.sha256). Optionally there is a "Run" entry in the registry
 So that Windows notifications carry the name and logo, the app also writes both to the registry
 (HKCU\Software\Classes\AppUserModelId\DWohlgemuthLink.NetMonitor); the uninstaller removes this key.
 
-The support report and the CSV files contain IP addresses and adapter details. They leave your PC only if you send
+Exported reports (PDF, text) and CSV files contain IP addresses and adapter details. They leave your PC only if you send
 them yourself.
 
 Uninstalling with the installer's uninstaller removes the program and the autostart entry and asks whether to also
@@ -91,7 +91,7 @@ Prüfsumme im Programmordner (setup.sha256). Wahlweise gibt es einen "Run"-Eintr
 Damit Windows-Benachrichtigungen Namen und Logo tragen, legt die App beides zusätzlich in der Registry ab
 (HKCU\Software\Classes\AppUserModelId\DWohlgemuthLink.NetMonitor); die Deinstallation entfernt den Schlüssel.
 
-Support-Bericht und CSV-Dateien enthalten IP-Adressen und Angaben zum Adapter. Sie verlassen deinen PC nur, wenn du
+Exportierte Berichte (PDF, Text) und CSV-Dateien enthalten IP-Adressen und Angaben zum Adapter. Sie verlassen deinen PC nur, wenn du
 sie selbst weitergibst.
 
 Die Deinstallation über den Installer entfernt Programm und Autostart-Eintrag und fragt, ob auch

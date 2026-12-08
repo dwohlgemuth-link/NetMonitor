@@ -7,7 +7,7 @@ from datetime import datetime
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+    QApplication, QBoxLayout, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidgetItem,
     QTabWidget, QVBoxLayout, QWidget,
 )
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from . import autostart, config, contract, i18n, icons, report, theme
 from .detector import CATEGORIES, cause
 from .dialogs import Dialog
+from .export_ui import ExportDialog
 from .graph import PingGraph
 from .grouping import group_incidents
 from .i18n import N_, tr
@@ -58,12 +59,6 @@ def state_text(snapshot, state: str) -> str:
 
 def speed_label() -> str:
     return " " + tr(SPEED_LABEL)  # Leerzeichen: Abstand zum Symbol
-
-
-def report_label() -> str:
-    if config.PROVIDER:
-        return tr("{provider}-Support-Bericht kopieren").format(provider=config.PROVIDER)
-    return tr("Support-Bericht kopieren")
 
 
 def group(*widgets) -> QWidget:
@@ -308,11 +303,9 @@ class MainWindow(QMainWindow):
         self.max_spin.valueChanged.connect(lambda v: self.min_spin.setValue(min(v, self.min_spin.value())))
         self.min_spin.valueChanged.connect(lambda _: self.schedule_changed())
         self.max_spin.valueChanged.connect(lambda _: self.schedule_changed())
-        export = QPushButton(tr("CSV-Export"))
-        export.setToolTip(tr("Exportiert die gerade sichtbare Tabelle"))
-        export.clicked.connect(self.export_csv)
-        self.report_button = QPushButton(report_label())
-        self.report_button.clicked.connect(self.copy_report)
+        self.export_button = QPushButton(tr("Bericht & Daten exportieren").replace("&", "&&"))
+        self.export_button.setToolTip(tr("PDF, Textbericht oder CSV für einen frei wählbaren Zeitraum"))
+        self.export_button.clicked.connect(self.open_export)
         self.reset_button = QPushButton(tr("Daten zurücksetzen"), objectName="danger")
         self.reset_button.clicked.connect(self.confirm_reset)
         self.volume_hint = QLabel("", objectName="muted")
@@ -326,7 +319,7 @@ class MainWindow(QMainWindow):
             (group(self.speed_button, self.countdown),
              group(automatic, self.schedule_box, self.fixed_label, self.fixed_spin, self.from_label,
                    self.min_spin, self.to_label, self.max_spin)),
-            (group(export, self.report_button, self.reset_button), group(self.volume_hint)),
+            (group(self.export_button, self.reset_button), group(self.volume_hint)),
         ):
             row = QBoxLayout(QBoxLayout.LeftToRight)
             row.setSpacing(10)
@@ -637,37 +630,12 @@ class MainWindow(QMainWindow):
         box.add_button("OK", default=True)
         box.exec()
 
-    def export_csv(self):
-        name, export = [
-            (tr("stoerungen"), report.export_blocks_csv),
-            (tr("ereignisse"), report.export_events_csv),
-            ("speedtests", report.export_speedtests_csv),
-        ][self.tabs.currentIndex()]
-        path, _ = QFileDialog.getSaveFileName(
-            self, tr("CSV speichern"), f"netmonitor_{name}_{datetime.now():%Y-%m-%d}.csv", "CSV (*.csv)")
-        if not path:
-            return
-        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
-        failure = None
-        try:
-            export(self.db, path)
-        except OSError as error:
-            failure = error
-        finally:
-            QGuiApplication.restoreOverrideCursor()
-        if failure:
-            self._error(tr("CSV-Export"), tr("Speichern fehlgeschlagen: {error}").format(error=failure))
+    def export_dialog(self) -> ExportDialog:
+        # Die Tabelle des offenen Reiters ist für den CSV-Export vorausgewählt.
+        return ExportDialog(self, self.db, self.tabs.currentIndex())
 
-    def copy_report(self):
-        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            text = report.support_report(self.db)
-        finally:
-            QGuiApplication.restoreOverrideCursor()
-        QGuiApplication.clipboard().setText(text)
-        button = self.report_button
-        button.setText(tr("Bericht in der Zwischenablage"))
-        QTimer.singleShot(2500, button, lambda: button.setText(report_label()))
+    def open_export(self):
+        self.export_dialog().exec()
 
     # --- Aktualisierung ----------------------------------------------------
     def _show_notifications(self):
@@ -715,6 +683,7 @@ class MainWindow(QMainWindow):
 
         if self.speedtest.version != self._seen_speedtest:
             self._seen_speedtest = self.speedtest.version
+            self._last_graph = 0  # der neue Test erscheint sofort im Verlauf
             self._refresh_speedtests()
             self._refresh_speed_card()
             self._show_schedule_fields()  # Datenvolumen-Schätzung nutzt das letzte Ergebnis
@@ -785,7 +754,7 @@ class MainWindow(QMainWindow):
         margin = span if self.graph.zoomed else 0  # Vorrat links und rechts zum Verschieben
         since = max(start, begin - margin)
         self.graph.set_data(self.db.series(since, bucket, end + margin), self.db.incidents(since),
-                            start, now, bucket)
+                            start, now, bucket, self.db.speedtest_marks(since, end + margin))
 
     def _block_loss(self, block):
         key = (block["target"], block["start_ts"], block["end_ts"])

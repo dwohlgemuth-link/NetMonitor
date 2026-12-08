@@ -91,3 +91,8 @@ if ($iscc) {
 } else {
     Write-Warning 'Inno Setup 6 nicht gefunden - nur das portable ZIP wurde gebaut (https://jrsoftware.org/isdl.php).'
 }
+
+# Prüfsummen der gerade gebauten Dateien, im Format von sha256sum
+$sums = Get-ChildItem 'release' -File -Filter "NetMonitor-v$version-win-x64-*" | Sort-Object Name |
+    ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+Set-Content -Path 'release\SHA256SUMS.txt' -Value $sums -Encoding ascii

@@ -46,11 +46,14 @@ Screenshots rendered by [scripts/make_previews.py](scripts/make_previews.py) fro
 | Grouped disruptions | A flapping line becomes one block with duration, outage time, loss intervals and loss |
 | Live events | Every state change with the second it happened |
 | Ping history | Last 30 minutes, 60 minutes or 24 hours, with loss per target; mouse wheel zooms, drag pans, double-click or *Reset zoom* shows everything |
+| Speed test markers | Every own speed test is marked in the graph with the time under load; hover for download, upload and ping under load |
 | Speed tests | Official Ookla Speedtest CLI, on demand, at a fixed or a random interval |
 | Contract rating | Compares results with maximum, normal and minimum rate of your plan |
 | Statistics | Loss, median, P95, P99 and jitter per target |
-| Support report | One click copies a text report with method, environment and every disruption |
-| CSV export | Disruptions, events and speed tests; separator follows the language |
+| Export | Pick any period and connection mode, or *Last 24 hours*, *Last 7 days*, *Everything* |
+| PDF report | Contract and system overview, median, P95, P99, jitter and loss, ping history graph, disruption blocks and speed tests |
+| Text report | Method, environment and every disruption, as a file or to the clipboard |
+| CSV export | Disruptions, events or speed tests; separator follows the language |
 
 ### Setup
 
@@ -66,9 +69,10 @@ Screenshots rendered by [scripts/make_previews.py](scripts/make_previews.py) fro
 
 Download from the [Releases](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest) page. Python is not needed.
 
-- **Installer** (`NetMonitor-v1.0.0-win-x64-Setup.exe`): installs for the current user. Uninstalling quits the app,
+- **Installer** (`NetMonitor-v1.1.0-win-x64-Setup.exe`): installs for the current user. Uninstalling quits the app,
   removes the program and the autostart entry and asks whether to delete your data too (default: no).
-- **Portable** (`NetMonitor-v1.0.0-win-x64-portable.zip`): unzip the whole folder and run `NetMonitor.exe`.
+- **Portable** (`NetMonitor-v1.1.0-win-x64-portable.zip`): unzip the whole folder and run `NetMonitor.exe`.
+- `SHA256SUMS.txt` on the release page holds the checksums of both files.
 
 Requirements: Windows 10 version 1809 or newer, or Windows 11, 64-bit.
 
@@ -89,7 +93,7 @@ winget install --id dwohlgemuth-link.NetMonitor -e
 2. Open **Settings** and enter your provider and the rates from your plan's product information sheet.
 3. Pick the **connection mode** at the top that matches how the PC is connected.
 4. Press **Run speed test** once and accept Ookla's terms if you want speed tests.
-5. After a few days, press **Copy support report**.
+5. After a few days, press **Export report & data**, pick the period and save the PDF.
 
 Tip: for results that say something about your line, connect the PC by LAN cable directly to the router, and disable
 Wi-Fi and VPN.
@@ -136,7 +140,7 @@ about 35 GB a day. The app shows an estimate; switch the schedule off if you hav
 
 If the check is enabled (default, switch under *Settings*), the app reads the latest release from `api.github.com` at
 start (after a few seconds) and every six hours. No personal data is sent. *Settings* shows the comparison, for example
-"Installed: 1.0.0 · GitHub: 1.0.0 (up to date)", and a separate window announces an update. If NetMonitor sits in the tray, it appears the next time you open the main window.
+"Installed: 1.1.0 · GitHub: 1.1.0 (up to date)", and a separate window announces an update. If NetMonitor sits in the tray, it appears the next time you open the main window.
 
 - **Show release notes** loads the full release notes from GitHub.
 - **Install now** (installed copies) downloads the new installer, checks its size and the SHA-256 digest GitHub reports

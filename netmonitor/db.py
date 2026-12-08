@@ -49,6 +49,7 @@ class Database:
     def __init__(self, path=config.DB_PATH):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.path = str(path)
         self._conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
         self._conn.row_factory = sqlite3.Row
         with self._lock:
@@ -99,12 +100,13 @@ class Database:
                 "INSERT INTO samples (ts, target, status, latency_ms, loss_pct, dns_ms, during_speedtest,"
                 " mode, rtts, interval) VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
 
-    def series(self, since: float, bucket_s: float, until: float = 1e12):
+    def series(self, since: float, bucket_s: float, until: float = 1e12, mode: str | None = None):
         """Verdichtete Zeitreihen: {ziel: [(zeit, max_latenz | None, verlust_%)]}."""
         rows = self._read(
             "SELECT target, CAST(ts / ? AS INTEGER) AS b, MAX(latency_ms) AS lat,"
-            " AVG(loss_pct) AS loss FROM samples WHERE ts >= ? AND ts <= ? GROUP BY target, b ORDER BY b",
-            (bucket_s, since, until),
+            " AVG(loss_pct) AS loss FROM samples WHERE ts >= ? AND ts <= ? AND (? IS NULL OR mode = ?)"
+            " GROUP BY target, b ORDER BY b",
+            (bucket_s, since, until, mode, mode),
         )
         result = {t: [] for t in config.TARGETS}
         for r in rows:
@@ -114,15 +116,16 @@ class Database:
     def monitored_seconds(self, since: float) -> float:
         return self.sample_overview(since)["seconds"]
 
-    def loss_stats(self, since: float):
+    def loss_stats(self, since: float, until: float = 1e12, mode: str | None = None):
         """{(modus, ziel): (verloren, gesendet)} ohne Messungen während eines Speedtests.
 
         Bei Ping-Zielen sind das Echo-Anfragen, beim DNS-Ziel ganze Prüfungen.
         """
         rows = self._read(
             "SELECT mode, target, COUNT(*) AS n, SUM(loss_pct) AS loss FROM samples"
-            " WHERE ts >= ? AND during_speedtest = 0 GROUP BY mode, target",
-            (since,),
+            " WHERE ts >= ? AND ts <= ? AND (? IS NULL OR mode = ?) AND during_speedtest = 0"
+            " GROUP BY mode, target",
+            (since, until, mode, mode),
         )
         result = {}
         for r in rows:
@@ -153,7 +156,32 @@ class Database:
             (start - 0.5, end - 0.5, mode, mode),
         )
 
-    def sample_overview(self, since: float):
+    def iter_ping_rows(self, start: float, end: float, mode: str | None = None):
+        """Wie ping_rows, aber zeilenweise: lange Zeiträume passen so nicht komplett in den Speicher.
+
+        Eigene Verbindung, damit die Messung währenddessen ungehindert weiterschreibt.
+        """
+        connection = sqlite3.connect(self.path, timeout=10)
+        connection.row_factory = sqlite3.Row
+        try:
+            yield from connection.execute(
+                "SELECT ts, target, rtts, loss_pct FROM samples"
+                " WHERE ts >= ? AND ts < ? AND during_speedtest = 0 AND target != 'dns'"
+                " AND (? IS NULL OR mode = ?) ORDER BY ts",
+                (start - 0.5, end - 0.5, mode, mode),
+            )
+        finally:
+            connection.close()
+
+    def first_timestamp(self) -> float | None:
+        """Ältester Eintrag überhaupt: Rohwerte werden früher gelöscht als Vorfälle und Speedtests."""
+        row = self._read(
+            "SELECT MIN(first) AS first FROM (SELECT MIN(ts) AS first FROM samples"
+            " UNION ALL SELECT MIN(start_ts) FROM incidents UNION ALL SELECT MIN(ts) FROM speedtests)"
+        )[0]
+        return row["first"]
+
+    def sample_overview(self, since: float, until: float = 1e12, mode: str | None = None):
         """Erste und letzte Messung, überwachte Zeit und Anteil mit eigenem Speedtest."""
         return self._read(
             "SELECT MIN(ts) AS first, MAX(ts) AS last, COUNT(*) AS cycles,"
@@ -161,7 +189,8 @@ class Database:
             f" COALESCE(SUM(COALESCE(interval, {config.LEGACY_CYCLE_SECONDS})), 0) AS seconds,"
             f" COALESCE(SUM(during_speedtest * COALESCE(interval, {config.LEGACY_CYCLE_SECONDS})), 0)"
             " AS loaded_seconds"
-            " FROM samples WHERE ts >= ? AND target = 'router'", (since,),
+            " FROM samples WHERE ts >= ? AND ts <= ? AND target = 'router' AND (? IS NULL OR mode = ?)",
+            (since, until, mode, mode),
         )[0]
 
     def add_environment(self, ts: float, mode: str, info: dict):
@@ -172,8 +201,10 @@ class Database:
              info.get("driver"), info.get("local_ipv4"), info.get("gateway")),
         )
 
-    def environments(self, since: float = 0):
-        return self._read("SELECT * FROM environment WHERE ts >= ? ORDER BY ts", (since,))
+    def environments(self, since: float = 0, until: float = 1e12, mode: str | None = None):
+        return self._read(
+            "SELECT * FROM environment WHERE ts >= ? AND ts <= ? AND (? IS NULL OR mode = ?) ORDER BY ts",
+            (since, until, mode, mode))
 
     # --- Live-Ereignisse ---------------------------------------------------
     def add_events(self, entries: list[tuple], mode: str):
@@ -183,8 +214,10 @@ class Database:
                 [(*entry, mode) for entry in entries],
             )
 
-    def events(self, limit: int = -1):
-        return self._read("SELECT * FROM events ORDER BY ts DESC, id DESC LIMIT ?", (limit,))
+    def events(self, limit: int = -1, since: float = 0, until: float = 1e12, mode: str | None = None):
+        return self._read(
+            "SELECT * FROM events WHERE ts >= ? AND ts <= ? AND (? IS NULL OR mode = ?)"
+            " ORDER BY ts DESC, id DESC LIMIT ?", (since, until, mode, mode, limit))
 
     # --- Vorfälle ----------------------------------------------------------
     def open_incident(self, category: str, start_ts: float, mode: str) -> int:
@@ -237,11 +270,11 @@ class Database:
             " note = ? WHERE end_ts IS NULL", (N_("App wurde währenddessen beendet"),)
         )
 
-    def incidents(self, since: float = 0, limit: int = -1):
+    def incidents(self, since: float = 0, limit: int = -1, until: float = 1e12, mode: str | None = None):
         return self._read(
-            "SELECT * FROM incidents WHERE COALESCE(end_ts, 1e12) >= ?"
-            " ORDER BY start_ts DESC LIMIT ?",
-            (since, limit),
+            "SELECT * FROM incidents WHERE COALESCE(end_ts, 1e12) >= ? AND start_ts <= ?"
+            " AND (? IS NULL OR mode = ?) ORDER BY start_ts DESC LIMIT ?",
+            (since, until, mode, mode, limit),
         )
 
     def downtime_since(self, since: float, now: float):
@@ -260,7 +293,24 @@ class Database:
         marks = ", ".join("?" * len(record))
         self._write(f"INSERT INTO speedtests ({keys}) VALUES ({marks})", tuple(record.values()))
 
-    def speedtests(self, since: float = 0, limit: int = -1):
+    def speedtests(self, since: float = 0, limit: int = -1, until: float = 1e12, mode: str | None = None):
         return self._read(
-            "SELECT * FROM speedtests WHERE ts >= ? ORDER BY ts DESC LIMIT ?", (since, limit)
+            "SELECT * FROM speedtests WHERE ts >= ? AND ts <= ? AND (? IS NULL OR mode = ?)"
+            " ORDER BY ts DESC LIMIT ?", (since, until, mode, mode, limit)
         )
+
+    def speedtest_marks(self, since: float, until: float = 1e12, mode: str | None = None):
+        """Speedtests für den Verlauf, aufsteigend; end_ts = letzte Messung unter dieser Last.
+
+        ts ist der Beginn eines Tests. Ein Test, der kurz vor dem Fenster begann, zählt mit.
+        """
+        tests = list(reversed(self.speedtests(since - 180, until=until, mode=mode)))
+        for n, test in enumerate(tests):
+            stop = test["ts"] + 180
+            if n + 1 < len(tests):
+                stop = min(stop, tests[n + 1]["ts"] - 0.1)
+            last = self._read(
+                "SELECT MAX(ts) AS last FROM samples WHERE ts >= ? AND ts <= ? AND during_speedtest = 1"
+                " AND target = 'router'", (test["ts"] - 1, stop))[0]["last"]
+            test["end_ts"] = max(test["ts"], last or test["ts"])
+        return [t for t in tests if t["end_ts"] >= since]

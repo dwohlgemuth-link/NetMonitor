@@ -190,14 +190,9 @@ EN = {
     "Noch kein Speedtest": "No speed test yet",
     "fehlgeschlagen": "failed",
     "Ping {idle} ms · unter Last {down} / {up} ms": "Ping {idle} ms · loaded {down} / {up} ms",
-    "CSV-Export": "Export CSV",
-    "Exportiert die gerade sichtbare Tabelle": "Exports the table you are looking at",
-    "CSV speichern": "Save CSV",
     "stoerungen": "disruptions",
     "ereignisse": "events",
     "Speichern fehlgeschlagen: {error}": "Saving failed: {error}",
-    "Support-Bericht kopieren": "Copy support report",
-    "{provider}-Support-Bericht kopieren": "Copy {provider} support report",
     "Bericht in der Zwischenablage": "Report copied to clipboard",
     "Daten zurücksetzen": "Reset data",
     "Wirklich alle Messdaten löschen?": "Really delete all measurement data?",
@@ -366,7 +361,6 @@ EN = {
     # Bericht
     "STÖRUNGSBERICHT INTERNETANSCHLUSS": "INTERNET CONNECTION FAULT REPORT",
     "Erstellt: {time}": "Created: {time}",
-    "Berichtszeitraum: {a} bis {b} ({days} Tage)": "Reporting period: {a} to {b} ({days} days)",
     "Messzeitraum (erste bis letzte Messung): {range}": "Measured period (first to last sample): {range}",
     "{a} bis {b}": "{a} to {b}",
     "keine Messungen": "no measurements",
@@ -507,4 +501,171 @@ EN = {
     "jeweils einmal der Mindestwert unterschritten wird.": "2 of the 3 test days.",
     "Bei anhaltender Minderleistung sollte diese Messkampagne durchgeführt werden.":
         "If the underperformance persists, run this measurement campaign.",
+
+    # Export-Dialog, PDF-Bericht und Speedtest-Marken (1.1)
+    "Speedtests": "Speed tests",
+    "Bericht & Daten exportieren":
+        "Export report & data",
+    "PDF, Textbericht oder CSV für einen frei wählbaren Zeitraum":
+        "PDF, text report or CSV for any period",
+    "Zeitraum und Format wählen":
+        "Choose period and format",
+    "Zeitraum":
+        "Period",
+    "Letzte 24 Stunden":
+        "Last 24 hours",
+    "Letzte 7 Tage":
+        "Last 7 days",
+    "Gesamter Zeitraum":
+        "Everything",
+    "Von":
+        "From",
+    "Bis":
+        "To",
+    "Alle Modi":
+        "All modes",
+    "Im Zeitraum: {time} überwacht, {incidents} Vorfälle, {tests} Speedtests":
+        "In this period: {time} monitored, {incidents} incidents, {tests} speed tests",
+    "„Bis“ muss nach „Von“ liegen.":
+        "“To” must be later than “From”.",
+    "Format":
+        "Format",
+    "PDF-Bericht":
+        "PDF report",
+    "Textbericht":
+        "Text report",
+    "CSV-Daten":
+        "CSV data",
+    "Layoutetes Dokument mit Vertrags- und Systemübersicht, Kennzahlen, Ping-Verlauf, Störungsblöcken und Speedtests.":
+        "Laid-out document with contract and system overview, key figures, ping history, disruption blocks and speed tests.",
+    "Ausführlicher Störungsbericht als Text, zum Speichern oder zum Einfügen in eine Support-Anfrage.":
+        "Detailed disruption report as text, to save or paste into a support request.",
+    "Tabelle für Excel und andere Programme.":
+        "Table for Excel and other programs.",
+    "Störungen mit Kennzahlen":
+        "Disruptions with figures",
+    "Live-Ereignisse":
+        "Live events",
+    "In Zwischenablage kopieren":
+        "Copy to clipboard",
+    "Datei öffnen":
+        "Open file",
+    "Speichern unter …":
+        "Save as …",
+    "Textdatei (*.txt)":
+        "Text file (*.txt)",
+    "Wird erstellt …":
+        "Creating …",
+    "Gespeichert: {path}":
+        "Saved: {path}",
+    "bericht":
+        "report",
+    "1 Tag":
+        "1 day",
+    "{days} Tage":
+        "{days} days",
+    "Berichtszeitraum: {a} bis {b} ({span})":
+        "Reporting period: {a} to {b} ({span})",
+    "Speedtest um {time}":
+        "Speed test at {time}",
+    "Download {down} · Upload {up} Mbit/s":
+        "Download {down} · upload {up} Mbit/s",
+    "Ping unter Last: Download {down} · Upload {up} ms":
+        "Ping under load: download {down} · upload {up} ms",
+    "Idle-Ping {ping} ms":
+        "Idle ping {ping} ms",
+    "%d.%m.%Y %H:%M":
+        "%Y-%m-%d %H:%M",
+    "Technischer Messbericht Internetanschluss":
+        "Technical measurement report: internet connection",
+    "Erstellt am {time}":
+        "Created {time}",
+    "Seite {page}":
+        "Page {page}",
+    "Private Messdokumentation, kein Nachweis nach § 57 Abs. 4 TKG":
+        "Private measurement record, not proof under section 57 (4) TKG",
+    "Die PDF-Datei kann nicht geschrieben werden (ist sie noch geöffnet?).":
+        "The PDF file cannot be written (is it still open?).",
+    "Berichtszeitraum":
+        "Reporting period",
+    "Vertrag und System":
+        "Contract and system",
+    "Anbieter und Tarif":
+        "Provider and plan",
+    "nicht angegeben":
+        "not specified",
+    "Router":
+        "Router",
+    "{name} laut Vertrag":
+        "{name} per contract",
+    "maximal {max:g}, normalerweise {normal:g}, minimal {min:g} Mbit/s":
+        "maximum {max:g}, normally {normal:g}, minimum {min:g} Mbit/s",
+    "Vertragsdatenraten":
+        "Contract data rates",
+    "Betriebssystem":
+        "Operating system",
+    "Netzwerkadapter":
+        "Network adapter",
+    "Verbindungsgeschwindigkeit":
+        "Link speed",
+    "Lokale IPv4 / Gateway":
+        "Local IPv4 / gateway",
+    "Treiberversion":
+        "Driver version",
+    "Messziele":
+        "Targets",
+    "Erste bis letzte Messung":
+        "First to last sample",
+    "Tatsächlich überwacht":
+        "Actually monitored",
+    "Davon unter eigenen Speedtests":
+        "Of which during own speed tests",
+    "Kennzahlen":
+        "Key figures",
+    "WAN-Totalausfälle":
+        "Total WAN outages",
+    "Lokale Abbrüche":
+        "Local drops",
+    "DNS-Ausfälle":
+        "DNS failures",
+    "zusammen {time}":
+        "{time} in total",
+    "Für diesen Zeitraum liegen keine Rohmessungen vor.":
+        "There are no raw samples for this period.",
+    "Ziel":
+        "Target",
+    "verloren / gesendet":
+        "lost / sent",
+    "Ohne Messzyklen während eigener Speedtests. Median, P95 und P99 nach Nearest-Rank, Jitter nach RFC 3550 (6.4.1) auf aufeinanderfolgende Umlaufzeiten.":
+        "Excluding cycles during own speed tests. Median, P95 and P99 by nearest rank, jitter after RFC 3550 (6.4.1) applied to consecutive round-trip times.",
+    "Je Punkt der höchste Wert aus {interval}; Verlustspur über alle Ziele einschließlich DNS.":
+        "Each point is the highest value within {interval}; the loss track covers all targets including DNS.",
+    "Störungsblöcke":
+        "Disruption blocks",
+    "Keine Störungen im Zeitraum.":
+        "No disruptions in this period.",
+    "Intervalle":
+        "Intervals",
+    "Vorfälle gleicher Art mit höchstens 60 s Abstand sind zu einem Block zusammengefasst. Intervalle: Messzyklen mit Paketverlust ohne Totalausfall.":
+        "Incidents of the same kind at most 60 s apart form one block. Intervals: cycles with packet loss without a total outage.",
+    "Keine Speedtests im Zeitraum.":
+        "No speed tests in this period.",
+    "Messungen":
+        "Tests",
+    "{count}, davon {failed} fehlgeschlagen":
+        "{count}, of which {failed} failed",
+    "niedrigster {low}, Mittel {mean}, höchster {high} Mbit/s":
+        "lowest {low}, mean {mean}, highest {high} Mbit/s",
+    "Last Down":
+        "Load down",
+    "Last Up":
+        "Load up",
+    "Datenraten in Mbit/s, Pingzeiten in ms. Messungen mit der Ookla Speedtest CLI, orientierend.":
+        "Data rates in Mbit/s, ping times in ms. Measured with the Ookla Speedtest CLI, for orientation.",
+    "Messverfahren und Einordnung":
+        "Method and legal context",
+    "Alle {cycle:g} s je {pings} ICMP-Echo-Anfragen an Router und zwei externe Ziele sowie eine DNS-Abfrage. Eine Anfrage gilt nach {ms} ms ohne Antwort als verloren. Ein WAN-Totalausfall liegt vor, wenn beide externen Ziele in mindestens zwei aufeinanderfolgenden Messzyklen nicht antworten, während der Router erreichbar ist. Paketverlust ohne Totalausfall wird getrennt geführt, anhaltend ab {pct:g} % in 60 s.":
+        "Every {cycle:g} s: {pings} ICMP echo requests each to the router and two external targets plus one DNS query. A request counts as lost after {ms} ms without a reply. A total WAN outage means both external targets fail to answer in at least two consecutive cycles while the router is reachable. Packet loss without a total outage is recorded separately, sustained from {pct:g} % within 60 s.",
+    "Dieser Bericht ist eine private technische Dokumentation und kein Nachweis im Sinne von § 57 Abs. 4 TKG. Den Nachweis für Minderung oder außerordentliche Kündigung erbringt die Desktop-App der Breitbandmessung der Bundesnetzagentur (https://breitbandmessung.de) mit Messung per LAN-Kabel.":
+        "This report is private technical documentation and not proof within the meaning of section 57 (4) TKG. Proof for a price reduction or extraordinary termination comes from the Federal Network Agency's Breitbandmessung desktop app (https://breitbandmessung.de) measuring over a LAN cable.",
 }

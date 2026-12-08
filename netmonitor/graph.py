@@ -1,5 +1,8 @@
 """Ping-Verlauf: schlanker, selbst gezeichneter Liniengraph mit Hover-Anzeige.
 
+Eigene Speedtests sind als senkrechte Linie mit Marke eingezeichnet, die Zeit unter Last ist
+hinterlegt; beim Überfahren der Linie stehen die Messwerte des Tests im Tooltip.
+
 Innerhalb des gewählten Zeitraums zoomt das Mausrad stufenlos, Ziehen verschiebt den
 Ausschnitt, Doppelklick zeigt wieder alles. Steht der Ausschnitt am rechten Rand, läuft
 er mit den neuen Messwerten mit.
@@ -12,10 +15,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
-from . import config, theme
+from . import config, contract, theme
 from .detector import CATEGORIES
 from .i18n import tr
-from .report import fmt_time
+from .report import fmt_number, fmt_time
 
 SURFACE = theme.CARD
 GRID = "#2c2c30"
@@ -24,6 +27,8 @@ MUTED = "#94948e"
 CRITICAL = "#d64545"
 WARNING = "#d99a1e"
 SERIES = {"router": "#3987e5", "wan": "#199e70", "wan2": "#c98500"}
+SPEEDTEST = "#9085e9"  # eigene Speedtests: weder Messreihe noch Störung
+MARK_RADIUS = 7.0      # Marke am oberen Rand; zugleich Fangbereich der Maus
 MIN_SPAN = 60.0      # kleinster Ausschnitt in Sekunden
 ZOOM_STEP = 0.8      # Ausschnitt je Raste des Mausrads
 PAN_STEP = 0.1       # Verschiebung je Raste beim seitlichen Scrollen
@@ -54,6 +59,7 @@ class PingGraph(QWidget):
         self.setMouseTracking(True)
         self.data = {t: [] for t in config.TARGETS}
         self.incidents = []
+        self.tests = []
         self.start = 0.0
         self.end = 3600.0
         self.bucket = 3.0
@@ -62,8 +68,9 @@ class PingGraph(QWidget):
         self._view_end = None   # None = läuft am rechten Rand mit
         self._drag = None       # (Maus-x, Beginn des Ausschnitts beim Anfassen)
 
-    def set_data(self, data, incidents, start, end, bucket):
-        self.data, self.incidents = data, incidents
+    def set_data(self, data, incidents, start, end, bucket, tests=()):
+        """tests: eigene Speedtests aus Database.speedtest_marks."""
+        self.data, self.incidents, self.tests = data, incidents, list(tests)
         self.start, self.end, self.bucket = start, end, bucket
         self.update()
 
@@ -224,6 +231,20 @@ class PingGraph(QWidget):
             y = y_of(config.HIGH_PING_MS)
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
 
+        # Eigene Speedtests: Zeit unter Last hinterlegt, Beginn als senkrechte Linie
+        marks = [(x_of(t["ts"]), t) for t in self.tests if begin <= t["ts"] <= end]
+        load = QColor(SPEEDTEST)
+        load.setAlpha(34)
+        for test in self.tests:
+            a, b = max(begin, test["ts"]), min(end, test.get("end_ts", test["ts"]))
+            if b > a:
+                p.fillRect(QRectF(x_of(a), plot.top(), x_of(b) - x_of(a), plot.height()), load)
+        line = QColor(SPEEDTEST)
+        line.setAlpha(150)
+        p.setPen(QPen(line, 1, Qt.DotLine))
+        for x, _ in marks:
+            p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+
         # Linien; Lücken (Verlust, Standby) unterbrechen die Linie
         p.save()
         p.setClipRect(plot.adjusted(-1, -2, 1, 2))
@@ -261,15 +282,37 @@ class PingGraph(QWidget):
                     color.setAlpha(int(90 + 165 * min(1.0, loss / 100)))
                     p.fillRect(QRectF(x_of(t) - width / 2, y - 1, width, 7), color)
 
+        for x, test in marks:  # Marken liegen über den Messlinien
+            self._draw_mark(p, x, plot.top() + 1, test["ok"])
         self._draw_legend(p, legend)
 
         if self._drag is None and self._hover_x is not None and plot.left() <= self._hover_x <= plot.right():
             self._draw_tooltip(p, plot, x_of, span)
 
+    def _draw_mark(self, p, x: float, y: float, ok):
+        """Kleine runde Marke mit Tachozeiger; fehlgeschlagene Tests nur als Ring."""
+        p.save()
+        p.setPen(QPen(QColor(SPEEDTEST), 1.3))
+        p.setBrush(QColor(SURFACE))
+        p.drawEllipse(QPointF(x, y), MARK_RADIUS, MARK_RADIUS)
+        if ok:
+            p.setPen(QPen(QColor(SPEEDTEST), 1.3, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(QRectF(x - 3.8, y - 3.2, 7.6, 7.6), 0, 180 * 16)
+            p.drawLine(QPointF(x, y + 0.9), QPointF(x + 2.4, y - 2.0))
+        p.restore()
+
+    def test_at(self, x: float, x_of) -> dict | None:
+        """Der Speedtest, dessen Linie oder Marke der Maus am nächsten liegt."""
+        begin, end = self.window()
+        near = [(abs(x_of(t["ts"]) - x), t) for t in self.tests if begin <= t["ts"] <= end]
+        near = [pair for pair in near if pair[0] <= MARK_RADIUS]
+        return min(near, key=lambda pair: pair[0])[1] if near else None
+
     def _legend_layout(self, metrics):
         """[(art, farbe, text, x, zeile)] und Zahl der Zeilen bei der aktuellen Breite."""
         entries = [("line", SERIES[t], config.target_label(t)) for t in SERIES]
         entries += [("dash", WARNING, tr("Schwelle {ms} ms").format(ms=config.HIGH_PING_MS)),
+                    ("mark", SPEEDTEST, "Speedtest"),
                     ("tick", CRITICAL, tr("Paketverlust")), ("area", CRITICAL, tr("Totalausfall")),
                     ("area", WARNING, tr("Beeinträchtigung"))]
         placed, x, line = [], float(self.LEFT), 0
@@ -293,7 +336,9 @@ class PingGraph(QWidget):
         for kind, color, text, x, line in placed:
             baseline = round(20 + line * 17 + cap / 2.0)
             middle = baseline - cap / 2.0
-            if kind == "dash":
+            if kind == "mark":
+                self._draw_mark(p, x + 7, middle, True)
+            elif kind == "dash":
                 p.setPen(QPen(QColor(color), 1.5, Qt.DashLine))
                 p.drawLine(QPointF(x, middle), QPointF(x + 14, middle))
             elif kind == "line":
@@ -327,12 +372,17 @@ class PingGraph(QWidget):
             if loss > 0:
                 text += " · " + tr("{loss:.0f} % Verlust").format(loss=loss)
             rows.append((target, f"{config.target_label(target)}: {text}"))
-        if not rows:
+        test = self.test_at(self._hover_x, x_of)
+        extra = speedtest_lines(test) if test else []
+        if not rows and not extra:
             return
         p.setPen(QPen(QColor(MUTED), 1))
         p.drawLine(QPointF(self._hover_x, plot.top()), QPointF(self._hover_x, plot.bottom()))
-        width = max(p.fontMetrics().horizontalAdvance(r[1]) for r in rows) + 34
-        height = 24 + 16 * len(rows)
+        metrics = p.fontMetrics()
+        width = max([metrics.horizontalAdvance(r[1]) + 16 for r in rows]
+                    + [metrics.horizontalAdvance(text) for text in extra]
+                    + [metrics.horizontalAdvance(fmt_time(stamp)) if rows else 0]) + 22
+        height = (24 + 16 * len(rows) if rows else 8) + (16 * len(extra) + (8 if rows else 0) if extra else 0)
         x = self._hover_x + 12
         if x + width > plot.right():
             x = self._hover_x - 12 - width
@@ -340,11 +390,36 @@ class PingGraph(QWidget):
         p.setBrush(QColor("#262624"))
         p.setPen(QPen(QColor("#45453f"), 1))
         p.drawRoundedRect(box, 6, 6)
-        p.setPen(QColor(MUTED))
-        p.drawText(QPointF(box.left() + 10, box.top() + 16), fmt_time(stamp))
+        if rows:
+            p.setPen(QColor(MUTED))
+            p.drawText(QPointF(box.left() + 10, box.top() + 16), fmt_time(stamp))
         cap = p.fontMetrics().capHeight()
         for n, (target, text) in enumerate(rows):
             y = box.top() + 32 + n * 16
             p.fillRect(QRectF(box.left() + 10, y - cap / 2.0 - 1.5, 10, 3), QColor(SERIES[target]))
             p.setPen(QColor(INK))
             p.drawText(QPointF(box.left() + 26, y), text)
+        top = box.top() + (32 + 16 * len(rows) if rows else 16)
+        if extra and rows:
+            p.setPen(QPen(QColor("#45453f"), 1))
+            p.drawLine(QPointF(box.left() + 10, top - 12), QPointF(box.right() - 10, top - 12))
+            top += 4
+        for n, text in enumerate(extra):
+            p.setPen(QColor(SPEEDTEST if n == 0 else INK))
+            p.drawText(QPointF(box.left() + 10, top + n * 16), text)
+
+
+def speedtest_lines(test: dict) -> list[str]:
+    """Tooltip eines Speedtests: Uhrzeit, Datenraten, Ping unter Last."""
+    first = tr("Speedtest um {time}").format(time=fmt_time(test["ts"], "%H:%M:%S"))
+    if not test["ok"]:
+        status = contract.status_text(test["status"])
+        return [first, status if len(status) <= 60 else status[:59] + "…"]
+    return [
+        first,
+        tr("Download {down} · Upload {up} Mbit/s").format(
+            down=fmt_number(test["down_mbps"]), up=fmt_number(test["up_mbps"])),
+        tr("Ping unter Last: Download {down} · Upload {up} ms").format(
+            down=fmt_number(test["down_loaded_ms"]), up=fmt_number(test["up_loaded_ms"])),
+        tr("Idle-Ping {ping} ms").format(ping=fmt_number(test["ping_ms"])),
+    ]
