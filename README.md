@@ -191,6 +191,19 @@ Tests and release build (EXE, portable ZIP, installer in `release\`):
 .\build-release.ps1
 ```
 
+## Code signing policy
+
+Signing is not active: the downloads are unsigned. An application for free code signing by
+[SignPath Foundation](https://signpath.org) is planned.
+
+| Role | Member |
+| --- | --- |
+| Authors (committers) | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+| Reviewers | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+| Approvers | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+
+Privacy policy: [PRIVACY.md](PRIVACY.md).
+
 ## Privacy and license
 
 © 2026 Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link))

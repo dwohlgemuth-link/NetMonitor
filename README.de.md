@@ -197,6 +197,19 @@ Tests und Release-Build (EXE, portables ZIP, Installer in `release\`):
 .\build-release.ps1
 ```
 
+## Code-Signing-Richtlinie
+
+Die Signierung ist nicht aktiv: Die Downloads sind unsigniert. Ein Antrag auf kostenlose
+Code-Signierung bei der [SignPath Foundation](https://signpath.org) ist geplant.
+
+| Rolle | Mitglied |
+| --- | --- |
+| Autoren (Committer) | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+| Reviewer | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+| Freigebende | Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link)) |
+
+Datenschutz: [PRIVACY.md](PRIVACY.md).
+
 ## Datenschutz und Lizenz
 
 © 2026 Damon C. Wohlgemuth-Link ([@dwohlgemuth-link](https://github.com/dwohlgemuth-link))
