@@ -34,6 +34,10 @@ EXAMPLE = {
 }
 
 
+PACING = config.PING_SPACING_S
+_no_pauses = mock.patch.object(config, "PING_SPACING_S", 0.0)
+
+
 def configure(language="de", **changes):
     i18n.set_language(language)
     config.apply({**copy.deepcopy(config.DEFAULT_SETTINGS), **copy.deepcopy(EXAMPLE), **changes})
@@ -41,6 +45,11 @@ def configure(language="de", **changes):
 
 def setUpModule():
     configure()
+    _no_pauses.start()  # simulierte Zyklen sollen nicht auf echte Sendeabstände warten
+
+
+def tearDownModule():
+    _no_pauses.stop()
 
 
 OK = Probe(3, 3, 12.0)
@@ -162,7 +171,7 @@ class OutageTimingTest(unittest.TestCase):
         clock, messages = {"now": 1000.0, "index": 0}, []
         monitor._dns.check = lambda *_: True if dns is None else dns[clock["index"]]
 
-        def fake_ping(ip):
+        def fake_ping(ip, *_):
             received = 3 if ip == config.ROUTER_IP else replies[clock["index"]]
             return Probe(3, received, 10.0 if received else None)
 
@@ -213,7 +222,7 @@ class StorageTest(unittest.TestCase):
         monitor = Monitor(self.db, self.settings)
         state = {"wan_up": False}
         original = module.ping_series
-        module.ping_series = lambda ip: (
+        module.ping_series = lambda ip, *_: (
             Probe(3, 3, 1.0) if ip == config.ROUTER_IP or state["wan_up"] else Probe(3, 0, None))
         monitor._dns.check = lambda *_: state["wan_up"]
         try:
@@ -248,7 +257,7 @@ class StorageTest(unittest.TestCase):
         monitor._dns.check = lambda *_: True
         clock = {"now": 1000.0}
 
-        def fake_ping(ip):
+        def fake_ping(ip, *_):
             received = clock[ip]
             return Probe(3, received, 10.0 if received else None)
 
@@ -305,7 +314,7 @@ class StorageTest(unittest.TestCase):
         monitor = Monitor(self.db, self.settings)
         monitor._dns.check = lambda *_: False
         monitor.speedtest_running.set()
-        with mock.patch("netmonitor.monitor.ping_series", lambda ip: DEAD):
+        with mock.patch("netmonitor.monitor.ping_series", lambda ip, *_: DEAD):
             for _ in range(4):
                 monitor.cycle()
         self.assertEqual(self.db.incidents(), [])
@@ -420,7 +429,7 @@ class RandomLineTest(unittest.TestCase):
         monitor._speedtest_ended = -1e9
         current, messages = {}, []
 
-        def ping(ip):
+        def ping(ip, *_):
             router, wan, wan2, _ = self.STATES[current["state"]]
             received = router if ip == config.ROUTER_IP else wan if ip == config.WAN_IP else wan2
             return Probe(3, received, 10.0 if received else None, rtts=(10,) * received)
@@ -508,6 +517,58 @@ class RandomLineTest(unittest.TestCase):
         self.assertAlmostEqual(sum(b["outage_s"] for b in group_incidents(incidents, end_of_run)), seconds)
 
 
+class PacingTest(unittest.TestCase):
+    """Kein Burst: Pings und DNS-Abfrage eines Zyklus gehen nacheinander auf die Leitung."""
+
+    def run_cycle(self, answer_after, cycle_seconds=3.0):
+        configure()
+        sent, started = [], []
+
+        def ping(ip, timeout_ms):
+            sent.append((time.perf_counter(), ip))
+            time.sleep(answer_after)
+            return None
+
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(config, "PING_SPACING_S", PACING), \
+                mock.patch.object(config, "CYCLE_SECONDS", cycle_seconds), \
+                mock.patch.object(net, "ping", ping):
+            db = Database(Path(folder) / "p.db")
+            try:
+                monitor = Monitor(db, config.Settings(Path(folder) / "settings.json"))
+                monitor._dns.check = lambda *_: bool(sent.append((time.perf_counter(), "dns"))) or True
+                started = time.perf_counter()
+                monitor.cycle()
+                took = time.perf_counter() - started
+                self.stored = db._read("SELECT target, ts FROM samples")
+                self.series = db.series(0, cycle_seconds)
+            finally:
+                db.close()
+        return sorted(sent), took
+
+    def test_nothing_is_sent_at_the_same_time_and_targets_take_turns(self):
+        sent, _ = self.run_cycle(0.01)
+        pings = [(at, ip) for at, ip in sent if ip != "dns"]
+        self.assertEqual([ip for _, ip in pings], [config.ROUTER_IP, config.WAN_IP, config.WAN2_IP] * 3)
+        for (first, _), (second, _) in zip(pings, pings[1:]):
+            self.assertGreater(second - first, 0.12)
+        dns = next(at for at, ip in sent if ip == "dns")
+        self.assertGreater(min(abs(dns - at) for at, _ in pings), 0.05)
+
+    def test_all_targets_of_a_cycle_share_one_timestamp(self):
+        """Sonst lägen Linien, Verlustbalken und Tooltip im Ping-Verlauf nicht untereinander."""
+        self.run_cycle(0.01)
+        self.assertEqual({row["target"] for row in self.stored}, set(config.TARGETS))
+        self.assertEqual(len({row["ts"] for row in self.stored}), 1)
+        self.assertEqual(len({points[0][0] for points in self.series.values()}), 1)
+
+    def test_a_dead_line_does_not_stretch_the_cycle(self):
+        for cycle_seconds in (2.0, 3.0):
+            dead = net.api_timeout(config.PING_TIMEOUT_MS) / 1000
+            _, took = self.run_cycle(dead, cycle_seconds)
+            self.assertLess(took, cycle_seconds)
+
+
 class PingTimeoutTest(unittest.TestCase):
     def test_api_gets_enough_time_for_the_windows_timer_grid(self):
         for wanted in (500, 800, 1000, 1500):
@@ -567,7 +628,7 @@ class AuditRegressionTest(unittest.TestCase):
         (self.monitor.speedtest_running.set if loaded else self.monitor.speedtest_running.clear)()
         self.monitor._speedtest_ended = -1e9
 
-        def ping(ip):
+        def ping(ip, *_):
             received = 3 if ip == config.ROUTER_IP else self.wan
             return Probe(3, received, 10.0 if received else None)
 
@@ -601,7 +662,7 @@ class AuditRegressionTest(unittest.TestCase):
     def test_loss_after_a_partial_disruption_is_not_dropped(self):
         monitor_ping = {config.WAN_IP: [0, 0, 2, 2], config.WAN2_IP: [3, 3, 3, 3]}
         for index in range(4):
-            with mock.patch("netmonitor.monitor.ping_series", lambda ip: Probe(
+            with mock.patch("netmonitor.monitor.ping_series", lambda ip, *_: Probe(
                     3, monitor_ping.get(ip, [3] * 4)[index], 10.0)), \
                     mock.patch("netmonitor.monitor.time.time", lambda: 1000.0 + 3 * index):
                 self.monitor.cycle()

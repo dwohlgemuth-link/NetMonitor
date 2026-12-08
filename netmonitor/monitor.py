@@ -1,4 +1,4 @@
-"""Hintergrund-Thread: misst im eingestellten Intervall alle Ziele parallel."""
+"""Hintergrund-Thread: misst im eingestellten Intervall alle Ziele, zeitlich gestaffelt."""
 
 import logging
 import queue
@@ -16,12 +16,23 @@ from .journal import EventJournal, OutageNotifier
 log = logging.getLogger(__name__)
 
 
-_echoes = ThreadPoolExecutor(max_workers=3 * config.PINGS_PER_CYCLE, thread_name_prefix="echo")
+PING_TARGETS = 3  # Router und zwei externe Ziele
+_echoes = ThreadPoolExecutor(max_workers=PING_TARGETS * config.PINGS_PER_CYCLE, thread_name_prefix="echo")
 
 
-def ping_series(ip: str) -> Probe:
+def ping_spacing() -> float:
+    """Abstand zweier Sendungen. Auch der letzte Ping muss noch innerhalb des Takts auslaufen können."""
+    room = config.CYCLE_SECONDS - net.api_timeout(config.PING_TIMEOUT_MS) / 1000 - 0.1
+    return min(config.PING_SPACING_S, max(0.05, room / (PING_TARGETS * config.PINGS_PER_CYCLE - 1)))
+
+
+def ping_series(ip: str, position: int = 0) -> Probe:
+    """Die Pings eines Ziels. Nie zwei gleichzeitig: Die Ziele wechseln sich reihum ab."""
+    started, spacing = time.monotonic(), ping_spacing()
+
     def echo(number):
-        time.sleep(number * config.PING_SPACING_S)
+        slot = number * PING_TARGETS + position
+        time.sleep(max(0.0, started + slot * spacing - time.monotonic()))
         return net.ping(ip, config.PING_TIMEOUT_MS)
 
     replies = [latency for latency in _echoes.map(echo, range(config.PINGS_PER_CYCLE)) if latency is not None]
@@ -118,6 +129,7 @@ class Monitor(threading.Thread):
         log.info("Messdaten zurückgesetzt")
 
     def _probe_dns(self) -> Probe:
+        time.sleep(ping_spacing() / 2)  # zwischen zwei Pings statt gleichzeitig mit dem ersten
         started = time.perf_counter()
         ok = self._dns.check(config.DNS_TIMEOUT_S)
         dns_ms = (time.perf_counter() - started) * 1000
@@ -217,9 +229,9 @@ class Monitor(threading.Thread):
             self._interrupted(ts)
         loaded = self.speedtest_running.is_set()
         futures = {
-            "router": self._pool.submit(ping_series, config.ROUTER_IP),
-            "wan": self._pool.submit(ping_series, config.WAN_IP),
-            "wan2": self._pool.submit(ping_series, config.WAN2_IP),
+            "router": self._pool.submit(ping_series, config.ROUTER_IP, 0),
+            "wan": self._pool.submit(ping_series, config.WAN_IP, 1),
+            "wan2": self._pool.submit(ping_series, config.WAN2_IP, 2),
             "dns": self._pool.submit(self._probe_dns),
         }
         probes = {name: future.result() for name, future in futures.items()}
