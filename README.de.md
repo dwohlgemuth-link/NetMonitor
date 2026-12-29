@@ -78,10 +78,10 @@ PDF-Bericht: erste Seite und eine der Diagrammseiten im Querformat.
 
 Von der [Release-Seite](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest) herunterladen. Python ist nicht nötig.
 
-- **Installer** (`NetMonitor-v1.1.0-win-x64-Setup.exe`): installiert für den angemeldeten Benutzer. Die Deinstallation
+- **Installer** (`NetMonitor-v1.1.1-win-x64-Setup.exe`): installiert für den angemeldeten Benutzer. Die Deinstallation
   beendet die App, entfernt Programm und Autostart-Eintrag und fragt, ob auch deine Daten gelöscht werden sollen
   (Vorgabe: nein).
-- **Portabel** (`NetMonitor-v1.1.0-win-x64-portable.zip`): den ganzen Ordner entpacken und `NetMonitor.exe` starten.
+- **Portabel** (`NetMonitor-v1.1.1-win-x64-portable.zip`): den ganzen Ordner entpacken und `NetMonitor.exe` starten.
 - `SHA256SUMS.txt` auf der Release-Seite enthält die Prüfsummen beider Dateien.
 
 Voraussetzung: Windows 10 ab Version 1809 oder Windows 11, 64 Bit.

@@ -78,9 +78,9 @@ PDF report: first page and one of the landscape chart pages.
 
 Download from the [Releases](https://github.com/dwohlgemuth-link/NetMonitor/releases/latest) page. Python is not needed.
 
-- **Installer** (`NetMonitor-v1.1.0-win-x64-Setup.exe`): installs for the current user. Uninstalling quits the app,
+- **Installer** (`NetMonitor-v1.1.1-win-x64-Setup.exe`): installs for the current user. Uninstalling quits the app,
   removes the program and the autostart entry and asks whether to delete your data too (default: no).
-- **Portable** (`NetMonitor-v1.1.0-win-x64-portable.zip`): unzip the whole folder and run `NetMonitor.exe`.
+- **Portable** (`NetMonitor-v1.1.1-win-x64-portable.zip`): unzip the whole folder and run `NetMonitor.exe`.
 - `SHA256SUMS.txt` on the release page holds the checksums of both files.
 
 Requirements: Windows 10 version 1809 or newer, or Windows 11, 64-bit.
