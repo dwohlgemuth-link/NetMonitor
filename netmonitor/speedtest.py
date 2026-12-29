@@ -17,6 +17,7 @@ from .i18n import N_, tr
 
 log = logging.getLogger(__name__)
 
+INVALID_VALUES = contract.INVALID_VALUES
 CLI_PATH = config.TOOLS_DIR / "speedtest.exe"
 CLI_URL = "https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-win64.zip"
 CLI_SHA256 = "13e3d888b845d301a556419e31f14ab9bff57e3f06089ef2fd3bdc9ba6841efa"
@@ -54,6 +55,9 @@ def parse_result(stdout: str, stderr: str) -> dict:
             ping = data.get("ping", {})
             down, up = data.get("download", {}), data.get("upload", {})
             interface = data.get("interface", {})
+            # Die CLI meldet gelegentlich einen Überlauf (-2^63) statt einer Datenrate.
+            if down["bandwidth"] < 0 or up["bandwidth"] < 0:
+                raise RuntimeError(tr(INVALID_VALUES))
             return {
                 "ip_version": "IPv6" if ":" in str(interface.get("internalIp", "")) else "IPv4",
                 "vpn": int(bool(interface.get("isVpn"))),

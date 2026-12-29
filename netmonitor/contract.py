@@ -16,6 +16,7 @@ BELOW_NORMAL = N_("Unter Normalwert")
 BELOW_MIN = N_("Unter Mindestwert")
 NOT_RATED = N_("Ohne Vertragsbewertung")
 FAILED = N_("Speedtest fehlgeschlagen")
+INVALID_VALUES = N_("Speedtest CLI lieferte unmögliche Werte")
 
 
 def status_text(status: str) -> str:

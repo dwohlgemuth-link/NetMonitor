@@ -98,6 +98,8 @@ Einstellungen und Messwerte liegen in `%LocalAppData%\NetMonitor`, auch bei der 
 winget install --id dwohlgemuth-link.NetMonitor -e
 ```
 
+Was sich je Version geändert hat: [CHANGELOG.md](CHANGELOG.md).
+
 ## Erste Schritte
 
 1. NetMonitor starten. Der Router wird erkannt, die Messung beginnt sofort.
@@ -125,7 +127,7 @@ Leitungsausfall. Die Entwarnung folgt nach 2 Zyklen mit Antworten. Anhaltender V
 Minute. Vorfälle mit höchstens 60 s Abstand bilden einen Block.
 
 **Messwerte aus älteren Builds:** Windows bricht einen Ping vorzeitig ab, wenn man ihm nicht mehr Zeit gibt als nötig.
-Builds vor dem aktuellen v1.1.0 haben das nicht berücksichtigt und deshalb Antworten als verloren gezählt, die nur
+v1.0.0 und der erste v1.1.0-Build haben das nicht berücksichtigt und deshalb Antworten als verloren gezählt, die nur
 langsamer waren. Von ihnen aufgezeichneter Paketverlust und Ausfälle sind zu hoch; Berichte kennzeichnen solche
 Zeiträume mit einer Warnung.
 
@@ -160,7 +162,7 @@ Die App zeigt eine Schätzung; bei begrenztem Datenvolumen die Automatik ausscha
 
 Ist die Prüfung eingeschaltet (Vorgabe, Schalter unter *Einstellungen*), liest die App kurz nach dem Start und alle sechs Stunden
 das neueste Release von `api.github.com`. Persönliche Daten werden nicht übertragen. Die *Einstellungen* zeigen den
-Abgleich, zum Beispiel „Installiert: 1.1.0 · GitHub: 1.1.0 (aktuell)“; ein Update meldet ein eigenes Fenster. Liegt NetMonitor im Infobereich, erscheint es beim nächsten Öffnen des Hauptfensters.
+Abgleich, zum Beispiel „Installiert: 1.1.1 · GitHub: 1.1.1 (aktuell)“; ein Update meldet ein eigenes Fenster. Liegt NetMonitor im Infobereich, erscheint es beim nächsten Öffnen des Hauptfensters.
 
 - **Release-Notes anzeigen** lädt die vollständigen Release-Notes von GitHub.
 - **Jetzt installieren** (installierte Fassung) lädt das neue Setup, prüft Größe und die von GitHub genannte

@@ -251,7 +251,9 @@ class Table(QTableWidget):
         header = self.horizontalHeader()
         header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         header.setHighlightSections(False)
-        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        # Nie ResizeToContents: dabei misst Qt nach jeder einzelnen Zelle alle Spalten neu, bei
+        # einigen hundert Zeilen blockiert das die Oberfläche minutenlang. fit() misst einmal.
+        header.setSectionResizeMode(QHeaderView.Interactive)
         header.setSectionResizeMode(stretch, QHeaderView.Stretch)
         for column in range(len(headers)):
             side = Qt.AlignRight if column in self.numeric else Qt.AlignLeft
@@ -273,9 +275,12 @@ class Table(QTableWidget):
             needed -= widths[column]
         for column in self.optional:
             self.setColumnHidden(column, column in hidden)
-        mode = QHeaderView.Stretch if needed <= self.viewport().width() else QHeaderView.ResizeToContents
+        mode = QHeaderView.Stretch if needed <= self.viewport().width() else QHeaderView.Interactive
         if header.sectionResizeMode(self.stretch) != mode:
             header.setSectionResizeMode(self.stretch, mode)
+        for column, width in enumerate(widths):
+            if column not in hidden and (column != self.stretch or mode == QHeaderView.Interactive):
+                self.setColumnWidth(column, width)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

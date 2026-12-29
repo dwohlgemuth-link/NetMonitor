@@ -727,6 +727,56 @@ class SpeedtestParseTest(unittest.TestCase):
             parse_result("", '{"type":"log","level":"error","message":"Cannot open socket"}')
 
 
+class ImpossibleSpeedTest(unittest.TestCase):
+    """Die CLI lieferte schon -2^63 als Datenrate."""
+
+    def test_new_result_is_rejected(self):
+        line = ('{"type":"result","download":{"bandwidth":1000},'
+                '"upload":{"bandwidth":-9223372036854775808}}')
+        with self.assertRaises(RuntimeError):
+            parse_result(line, "")
+
+    def test_stored_result_is_marked_failed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.db"
+            db = Database(path)
+            db.add_speedtest({"ts": 1.0, "mode": "direct", "trigger": "manuell", "ok": 1,
+                              "status": contract.OK, "down_mbps": 120.0, "up_mbps": -7.4e13})
+            db.close()
+            db = Database(path)
+            row = db.speedtests()[0]
+            db.close()
+        self.assertEqual((row["ok"], row["down_mbps"], row["up_mbps"]), (0, 120.0, None))
+        self.assertTrue(row["status"].startswith(contract.FAILED))
+
+
+class TableSpeedTest(unittest.TestCase):
+    """Eine sichtbare, volle Tabelle darf die Oberfläche nicht blockieren (war: 50 s je Aktualisierung)."""
+
+    def test_filling_a_visible_table_is_fast(self):
+        from PySide6.QtWidgets import QApplication, QHeaderView, QTableWidgetItem
+
+        from netmonitor import theme
+
+        app = QApplication.instance() or QApplication([])
+        table = theme.Table(["Zeit", "Ereignis", "Modus"], 1)
+        table.resize(900, 400)
+        table.show()
+        app.processEvents()
+        started = time.perf_counter()
+        table.setRowCount(1000)
+        for row in range(1000):
+            for column in range(3):
+                table.setItem(row, column, QTableWidgetItem(f"Eintrag {row} {column}"))
+        table.fit()
+        app.processEvents()
+        duration = time.perf_counter() - started
+        modes = [table.horizontalHeader().sectionResizeMode(c) for c in range(3)]
+        table.close()
+        self.assertNotIn(QHeaderView.ResizeToContents, modes)
+        self.assertLess(duration, 2.0)
+
+
 class ContractTest(unittest.TestCase):
     def test_rating_against_product_sheet(self):
         terms = config.CONTRACT

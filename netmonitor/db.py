@@ -5,9 +5,9 @@ import threading
 import time
 from pathlib import Path
 
-from . import config
+from . import config, contract
 from .detector import CATEGORIES, cause
-from .i18n import N_
+from .i18n import N_, tr
 
 # 2: Ping-Zeitlimit wird eingehalten; ältere Messungen (ohne Wert) zählen zu viel Verlust.
 METHOD = 2
@@ -69,6 +69,13 @@ class Database:
                 for name, kind in added:
                     if name not in columns:
                         self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            # Bis 1.1.0 gespeicherte Überläufe der CLI (negative Datenraten) verfälschen jede Auswertung.
+            self._conn.execute(
+                "UPDATE speedtests SET ok = 0, status = ?,"
+                " down_mbps = CASE WHEN down_mbps >= 0 THEN down_mbps END,"
+                " up_mbps = CASE WHEN up_mbps >= 0 THEN up_mbps END"
+                " WHERE down_mbps < 0 OR up_mbps < 0",
+                (f"{contract.FAILED}: {tr(contract.INVALID_VALUES)}",))
             self._conn.commit()
 
     def close(self):

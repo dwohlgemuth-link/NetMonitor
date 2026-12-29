@@ -96,6 +96,8 @@ Settings and measurements are stored in `%LocalAppData%\NetMonitor`, also for th
 winget install --id dwohlgemuth-link.NetMonitor -e
 ```
 
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Quick start
 
 1. Start NetMonitor. It detects your router and begins measuring right away.
@@ -123,8 +125,8 @@ A ping counts as lost if no reply arrives within 800 ms. An outage starts after 
 follows after 2 cycles with replies. Sustained loss starts at 8 % within the last minute. Incidents no more than 60 s
 apart are grouped into one block.
 
-**Measurements from older builds:** Windows ends a ping early unless it is given more time than needed. Builds before
-the current v1.1.0 did not account for this and therefore counted replies as lost that were merely slower. Packet loss
+**Measurements from older builds:** Windows ends a ping early unless it is given more time than needed. v1.0.0 and the
+first v1.1.0 build did not account for this and therefore counted replies as lost that were merely slower. Packet loss
 and outages recorded by them are too high; reports mark such periods with a warning.
 
 ## Standards used
@@ -155,7 +157,7 @@ about 35 GB a day. The app shows an estimate; switch the schedule off if you hav
 
 If the check is enabled (default, switch under *Settings*), the app reads the latest release from `api.github.com` at
 start (after a few seconds) and every six hours. No personal data is sent. *Settings* shows the comparison, for example
-"Installed: 1.1.0 · GitHub: 1.1.0 (up to date)", and a separate window announces an update. If NetMonitor sits in the tray, it appears the next time you open the main window.
+"Installed: 1.1.1 · GitHub: 1.1.1 (up to date)", and a separate window announces an update. If NetMonitor sits in the tray, it appears the next time you open the main window.
 
 - **Show release notes** loads the full release notes from GitHub.
 - **Install now** (installed copies) downloads the new installer, checks its size and the SHA-256 digest GitHub reports

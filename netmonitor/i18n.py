@@ -66,6 +66,7 @@ EN = {
     "Prüfsumme des Speedtest-CLI-Downloads stimmt nicht": "Checksum of the Speedtest CLI download does not match",
     "Keine Antwort der Speedtest CLI": "No reply from the Speedtest CLI",
     "Zeitüberschreitung nach 150 s": "Timed out after 150 s",
+    "Speedtest CLI lieferte unmögliche Werte": "Speedtest CLI returned impossible values",
     # Ursachen
     "Lokal-Abbruch (LAN/WLAN): Router {router} und externe Ziele ohne Antwort":
         "Local drop (LAN/Wi-Fi): router {router} and external targets not responding",
