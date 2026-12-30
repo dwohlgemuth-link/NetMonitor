@@ -91,8 +91,8 @@ Die Programme sind nicht signiert, deshalb kann Windows SmartScreen beim ersten 
 
 Einstellungen und Messwerte liegen in `%LocalAppData%\NetMonitor`, auch bei der portablen Fassung.
 
-**WinGet (geplant):** noch nicht verfügbar. Sobald das Paket in
-[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) gelistet ist, installiert es dieser Befehl:
+**WinGet:** installiert das Paket aus
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). Neue Versionen erscheinen dort nach der Prüfung durch Microsoft.
 
 ```powershell
 winget install --id dwohlgemuth-link.NetMonitor -e

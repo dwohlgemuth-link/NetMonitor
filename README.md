@@ -89,8 +89,8 @@ The binaries are not code-signed, so Windows SmartScreen may warn on first start
 
 Settings and measurements are stored in `%LocalAppData%\NetMonitor`, also for the portable version.
 
-**WinGet (planned):** not available yet. Once the package is listed in
-[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), this installs it:
+**WinGet:** installs the package from
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). New versions appear there after Microsoft's review.
 
 ```powershell
 winget install --id dwohlgemuth-link.NetMonitor -e
