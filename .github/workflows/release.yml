@@ -4,12 +4,19 @@ name: Release
 # owner (gh release create) with locally built files.
 #   tag push           -> test and build as a check
 #   release published  -> update version and sizes on the website and in the READMEs, then WinGet
+#   manual start       -> same as a tag push plus website; with winget_tag only website and WinGet
+#                         for that existing release
 on:
   push:
     tags: ['v*']
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      winget_tag:
+        description: 'Submit this existing release to WinGet (for example v1.1.1)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && !inputs.winget_tag
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -126,7 +133,7 @@ jobs:
   # Opens the update pull request in microsoft/winget-pkgs. Needs the WINGET_TOKEN secret (classic token),
   # a fork of winget-pkgs under the repository owner and a first version already listed there.
   winget-releaser:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.winget_tag
     needs: website
     runs-on: windows-latest
     permissions: {}
@@ -138,6 +145,6 @@ jobs:
         uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: dwohlgemuth-link.NetMonitor
-          release-tag: ${{ github.event.release.tag_name }}
+          release-tag: ${{ github.event.release.tag_name || inputs.winget_tag }}
           installers-regex: '-Setup\.exe$'
           token: ${{ secrets.WINGET_TOKEN }}
